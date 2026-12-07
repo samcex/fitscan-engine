@@ -13,8 +13,11 @@
 
 * { box-sizing: border-box; }
 
-body {
+html, body {
   margin: 0;
+  background: var(--bg);
+}
+body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
   background: radial-gradient(circle at 20% 0%, #0e1c36 0%, var(--bg) 55%);
   color: var(--text);
@@ -249,10 +252,11 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 }
 .footer a { color: var(--cyan); }
 
-/* Immersive centered Live Webcam 3D Scan mode (hides surrounding UI, natural studio framing) */
+/* Immersive dark Live Webcam 3D Scan mode (zero white margins, natural un-zoomed camera) */
+html:has(body.live-scan-mode),
 body.live-scan-mode {
   overflow: hidden;
-  background: radial-gradient(circle at 50% 45%, #0c1730 0%, #030712 72%);
+  background: #050914 !important;
 }
 body.live-scan-mode .topbar,
 body.live-scan-mode .hero,
@@ -275,44 +279,58 @@ body.live-scan-mode .stage-panel {
   inset: 0;
   width: 100vw;
   height: 100dvh;
-  padding: 16px;
+  padding: 12px;
   margin: 0;
   border: 0;
   border-radius: 0;
-  background: transparent;
+  background: #050914;
   z-index: 100;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 12px;
+  justify-content: space-between;
+  gap: 10px;
 }
 body.live-scan-mode .stage-toolbar {
   position: static;
-  width: min(520px, 94vw);
+  width: min(520px, 100%);
   margin: 0;
-  padding: 8px 12px;
-  border-radius: 14px;
-  background: rgba(15, 23, 42, 0.88);
-  backdrop-filter: blur(12px);
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.92);
   border: 1px solid var(--border);
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  justify-content: space-between;
+  gap: 6px;
+}
+body.live-scan-mode .segmented {
+  display: none;
+}
+body.live-scan-mode .overlay-pills {
+  width: 100%;
   justify-content: center;
+  flex-wrap: nowrap;
+}
+body.live-scan-mode .ov-btn {
+  padding: 6px 10px;
+  font-size: 11.5px;
+  white-space: nowrap;
 }
 body.live-scan-mode .viewport-wrap {
   position: relative;
-  width: min(480px, 92vw);
-  max-height: 70dvh;
-  aspect-ratio: 3 / 4;
-  border: 1px solid rgba(56, 189, 248, 0.35);
-  border-radius: 20px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  width: min(520px, 100%);
+  flex: 1 1 auto;
+  min-height: 0;
+  aspect-ratio: auto;
+  background: #030712;
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 16px;
+  overflow: hidden;
 }
-@media (min-width: 768px) {
-  body.live-scan-mode .viewport-wrap {
-    width: min(560px, 72vw);
-    max-height: 68dvh;
-    aspect-ratio: 4 / 3;
-  }
+body.live-scan-mode .viewport-wrap video {
+  object-fit: contain;
 }
 body.live-scan-mode .hud-top {
   top: 10px;
@@ -327,11 +345,27 @@ body.live-scan-mode .hud-bottom {
 body.live-scan-mode #webcamControls {
   position: static;
   transform: none;
+  width: min(520px, 100%);
   margin: 0;
-  padding: 8px 14px;
-  border-radius: 99px;
-  background: rgba(15, 23, 42, 0.88);
-  backdrop-filter: blur(12px);
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.92);
   border: 1px solid var(--border);
-  justify-content: center;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+body.live-scan-mode #webcamControls .btn-outline,
+body.live-scan-mode #webcamControls .btn-primary {
+  padding: 8px 12px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+body.live-scan-mode #sessionStatus {
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

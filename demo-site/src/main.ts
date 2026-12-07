@@ -196,12 +196,13 @@ function draw2DOverlays(
 
   const fw = analysis.frameWidth;
   const fh = analysis.frameHeight;
-  const coverScale = Math.max(w / fw, h / fh);
-  const ox = (w - fw * coverScale) / 2;
-  const oy = (h - fh * coverScale) / 2;
+  // In live webcam mode, use contain scaling so the full un-cropped selfie camera view is shown (never zoomed in!)
+  const fitScale = mode === "webcam" ? Math.min(w / fw, h / fh) : Math.max(w / fw, h / fh);
+  const ox = (w - fw * fitScale) / 2;
+  const oy = (h - fh * fitScale) / 2;
 
   if (bgImage) {
-    ctx2d.drawImage(bgImage, ox, oy, fw * coverScale, fh * coverScale);
+    ctx2d.drawImage(bgImage, ox, oy, fw * fitScale, fh * fitScale);
     // Subtle studio vignette
     const grad = ctx2d.createRadialGradient(w * 0.5, h * 0.48, w * 0.18, w * 0.5, h * 0.5, w * 0.72);
     grad.addColorStop(0, "rgba(0,0,0,0)");
@@ -211,8 +212,8 @@ function draw2DOverlays(
   }
 
   const toScreen = (p: Point3D) => ({
-    x: p.x * fw * coverScale + ox,
-    y: p.y * fh * coverScale + oy,
+    x: p.x * fw * fitScale + ox,
+    y: p.y * fh * fitScale + oy,
   });
 
   const lm = analysis.landmarks;
@@ -264,7 +265,7 @@ function draw2DOverlays(
     ctx2d.restore();
   }
 
-  // Precision millimeter calipers
+  // Precision millimeter calipers (well-spaced vertical offsets so labels never collide)
   if (chkCalipers.checked) {
     const m = analysis.measurements;
     drawCaliperLine(
@@ -272,21 +273,21 @@ function draw2DOverlays(
       toScreen(lm[LM.RIGHT_IRIS_CENTER]),
       `IPD ${m.interpupillaryDistanceMm.toFixed(1)} mm`,
       "#34d399",
-      -18
+      -20
     );
     drawCaliperLine(
       toScreen(lm[LM.LEFT_ALARE]),
       toScreen(lm[LM.RIGHT_ALARE]),
       `Nose ${m.noseWidthMm.toFixed(1)} mm`,
       "#38bdf8",
-      14
+      -16
     );
     drawCaliperLine(
       toScreen(lm[LM.FACE_LEFT_CHEEK]),
       toScreen(lm[LM.FACE_RIGHT_CHEEK]),
       `Face ${m.faceWidthMm.toFixed(1)} mm`,
-      "rgba(167, 139, 250, 0.9)",
-      -26
+      "rgba(167, 139, 250, 0.92)",
+      22
     );
   }
 
@@ -540,12 +541,11 @@ async function startWebcam() {
   hudGuidance.textContent = "Starting on-device camera & MediaPipe WASM...";
 
   try {
-    const isPortrait = window.innerHeight > window.innerWidth;
     stream = await navigator.mediaDevices.getUserMedia({
       video: {
         facingMode: "user",
-        width: { ideal: isPortrait ? 1080 : 1280 },
-        height: { ideal: isPortrait ? 1920 : 960 },
+        width: { ideal: 1280 },
+        height: { ideal: 960 },
       },
       audio: false,
     });
