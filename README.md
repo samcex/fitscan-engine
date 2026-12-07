@@ -9,7 +9,7 @@
 
 > **Live Interactive Demo:** [**fitscan.samcex.com**](https://fitscan.samcex.com) *(Live Webcam 3D Scan + 3D Sandbox — zero uploads)*
 >
-> **Live Production App:** Powers [**maskfit.ch**](https://maskfit.ch) — built by **Samir Xhaferi (`samcex`)**.
+> Built by **Samir Xhaferi (`samcex`)** — [samcex.com](https://samcex.com).
 
 ---
 

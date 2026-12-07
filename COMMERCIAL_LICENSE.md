@@ -16,7 +16,7 @@
 
 - **Author / Licensor:** Samir Xhaferi (`samcex`), Switzerland
 - **Email:** samirche22@gmail.com
-- **Live Production Demo:** [https://maskfit.ch](https://maskfit.ch)
+- **Live Interactive Demo:** [https://fitscan.samcex.com](https://fitscan.samcex.com)
 
 ## Third-Party Dependency Notice
 
