@@ -532,6 +532,7 @@ async function startWebcam() {
   cancelAnimationFrame(rafId);
   mode = "webcam";
   latestSurface = null;
+  document.body.classList.add("live-scan-mode");
   btnModeWebcam.classList.add("active");
   btnModeSandbox.classList.remove("active");
   sandboxControls.classList.add("hidden");
@@ -567,6 +568,7 @@ function stopWebcam() {
   latestSurface = null;
   studioSurfaceDone = false;
   mode = "sandbox";
+  document.body.classList.remove("live-scan-mode");
   btnModeSandbox.classList.add("active");
   btnModeWebcam.classList.remove("active");
   sandboxControls.classList.remove("hidden");
@@ -594,6 +596,12 @@ document.querySelectorAll<HTMLButtonElement>(".ov-btn").forEach((btn) => {
 
 slYaw.addEventListener("input", () => {
   chkOrbit.checked = false;
+});
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && mode === "webcam") {
+    stopWebcam();
+  }
 });
 
 void loadStudioDataset().then(() => {
