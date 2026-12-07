@@ -1,0 +1,123 @@
+/**
+ * Canonical 478-point MediaPipe Face Landmarker indices (468 face mesh + 10 iris landmarks)
+ * and symmetric triangulation topology for real-time 3D anthropometry & AR rendering.
+ */
+export const LM = {
+  TOTAL_WITH_IRIS: 478,
+  STANDARD_COUNT: 468,
+
+  NASION_BRIDGE: 168,
+  UPPER_BRIDGE: 6,
+  MID_BRIDGE: 197,
+  NOSE_TIP: 4,
+  SUBNASALE: 2,
+  LEFT_ALARE: 129,
+  RIGHT_ALARE: 358,
+  LEFT_NOSTRIL_RIM: 48,
+  RIGHT_NOSTRIL_RIM: 278,
+  LEFT_BRIDGE_WALL: 193,
+  RIGHT_BRIDGE_WALL: 417,
+
+  MOUTH_LEFT: 61,
+  MOUTH_RIGHT: 291,
+  UPPER_LIP_TOP: 0,
+  UPPER_LIP_CENTER: 13,
+  LOWER_LIP_CENTER: 14,
+  LOWER_LIP_BOTTOM: 17,
+  MENTOLABIAL_DIP: 200,
+  CHIN_PROMINENCE: 199,
+  CHIN_BOTTOM: 152,
+
+  LEFT_EYE_OUTER: 33,
+  LEFT_EYE_INNER: 133,
+  RIGHT_EYE_INNER: 362,
+  RIGHT_EYE_OUTER: 263,
+
+  LEFT_IRIS_CENTER: 468,
+  LEFT_IRIS_RIGHT: 469,
+  LEFT_IRIS_TOP: 470,
+  LEFT_IRIS_LEFT: 471,
+  LEFT_IRIS_BOTTOM: 472,
+
+  RIGHT_IRIS_CENTER: 473,
+  RIGHT_IRIS_RIGHT: 474,
+  RIGHT_IRIS_TOP: 475,
+  RIGHT_IRIS_LEFT: 476,
+  RIGHT_IRIS_BOTTOM: 477,
+
+  FOREHEAD_TOP: 10,
+  GLABELLA: 9,
+  FACE_LEFT_CHEEK: 234,
+  FACE_RIGHT_CHEEK: 454,
+  TEMPLE_LEFT: 127,
+  TEMPLE_RIGHT: 356,
+  JAW_LEFT: 172,
+  JAW_RIGHT: 397,
+} as const;
+
+export const FACE_OVAL_CONTOUR: readonly number[] = [
+  10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288,
+  397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136,
+  172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109,
+];
+
+export const HOLO_MESH_TRIANGLES: readonly [number, number, number][] = [
+  [10, 109, 151], [10, 338, 151],
+  [109, 67, 105], [338, 297, 334],
+  [109, 151, 107], [338, 151, 336],
+  [151, 9, 107], [151, 9, 336],
+  [67, 103, 63], [297, 332, 293],
+  [103, 54, 70], [332, 284, 300],
+  [105, 66, 107], [334, 296, 336],
+  [63, 105, 70], [293, 334, 300],
+  [54, 21, 127], [284, 251, 356],
+  [70, 21, 33], [300, 251, 263],
+  [9, 168, 107], [9, 168, 336],
+  [107, 168, 193], [336, 168, 417],
+  [168, 6, 193], [168, 6, 417],
+  [193, 133, 122], [417, 362, 351],
+  [6, 197, 122], [6, 197, 351],
+  [122, 188, 197], [351, 412, 197],
+  [133, 122, 114], [362, 351, 343],
+  [197, 195, 188], [197, 195, 412],
+  [195, 5, 126], [195, 5, 355],
+  [188, 114, 126], [412, 343, 355],
+  [5, 4, 48], [5, 4, 278],
+  [5, 126, 48], [5, 355, 278],
+  [48, 129, 126], [278, 358, 355],
+  [4, 2, 48], [4, 2, 278],
+  [48, 2, 98], [278, 2, 327],
+  [98, 129, 48], [327, 358, 278],
+  [33, 127, 116], [263, 356, 345],
+  [33, 116, 50], [263, 345, 280],
+  [116, 123, 50], [345, 352, 280],
+  [127, 234, 123], [356, 454, 352],
+  [114, 50, 205], [343, 280, 425],
+  [126, 205, 129], [355, 425, 358],
+  [50, 123, 205], [280, 352, 425],
+  [129, 205, 203], [358, 425, 423],
+  [205, 123, 206], [425, 352, 426],
+  [234, 93, 123], [454, 323, 352],
+  [123, 132, 212], [352, 361, 432],
+  [206, 203, 61], [426, 423, 291],
+  [206, 212, 61], [426, 432, 291],
+  [2, 0, 98], [2, 0, 327],
+  [98, 203, 61], [327, 423, 291],
+  [0, 37, 61], [0, 267, 291],
+  [61, 146, 202], [291, 375, 422],
+  [146, 17, 200], [375, 17, 200],
+  [202, 212, 170], [422, 432, 394],
+  [202, 200, 170], [422, 200, 394],
+  [200, 199, 170], [200, 199, 394],
+  [199, 152, 148], [199, 152, 377],
+  [170, 148, 176], [394, 377, 400],
+  [170, 176, 150], [394, 400, 379],
+  [212, 172, 150], [432, 397, 379],
+  [132, 58, 172], [361, 288, 397],
+  [93, 132, 58], [323, 361, 288],
+];
+
+export const HOLO_EYE_LEFT: readonly number[] = [33, 160, 158, 133, 153, 144];
+export const HOLO_EYE_RIGHT: readonly number[] = [263, 387, 385, 362, 380, 373];
+export const HOLO_LIPS_OUTER: readonly number[] = [61, 40, 37, 0, 267, 270, 291, 321, 314, 17, 84, 91];
+export const HOLO_NOSE_RIDGE: readonly number[] = [10, 151, 9, 168, 6, 197, 195, 5, 4, 2];

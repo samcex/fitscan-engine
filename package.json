@@ -1,0 +1,53 @@
+{
+  "name": "@samcex/fitscan-engine",
+  "version": "1.0.0",
+  "description": "100% on-device, millimeter-accurate 3D facial anthropometry and WebGL AR try-on engine (TypeScript + MediaPipe 478 landmarks + WebGL).",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "COMMERCIAL_LICENSE.md",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "3d-face-scanner",
+    "anthropometry",
+    "mediapipe",
+    "webgl",
+    "ar-try-on",
+    "ipd",
+    "eyewear-sizing",
+    "on-device-ai",
+    "privacy-first",
+    "gdpr",
+    "typescript"
+  ],
+  "author": "Samir Xhaferi <samirche22@gmail.com> (https://maskfit.ch)",
+  "license": "AGPL-3.0-or-later OR LicenseRef-Commercial",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/samcex/fitscan-engine.git"
+  },
+  "homepage": "https://maskfit.ch",
+  "peerDependencies": {
+    "@mediapipe/tasks-vision": ">=0.10.14"
+  },
+  "devDependencies": {
+    "@mediapipe/tasks-vision": "^0.10.22-rc.20250304",
+    "typescript": "^5.7.3",
+    "vitest": "^3.2.7"
+  }
+}
