@@ -23,6 +23,14 @@ import {
   type SurfaceAnalysisResult,
 } from "../../src/index.js";
 
+interface StudioDataset {
+  width: number;
+  height: number;
+  yaws: number[];
+  keys: string[];
+  frames: Record<string, [number, number, number][]>;
+}
+
 const OVERLAY_ASSETS: Record<string, { spec: OverlayAssetSpec; physicalWidthMm: number }> = {
   wayfarer: {
     physicalWidthMm: 140,
@@ -38,14 +46,6 @@ const OVERLAY_ASSETS: Record<string, { spec: OverlayAssetSpec; physicalWidthMm: 
       id: "aviator_gold",
       imageUrl: "./overlays/aviator_gold.png",
       placement: OVERLAY_PRESETS.EYEWEAR,
-    },
-  },
-  goggles: {
-    physicalWidthMm: 168,
-    spec: {
-      id: "alpine_goggles",
-      imageUrl: "./overlays/alpine_goggles.png",
-      placement: OVERLAY_PRESETS.SKI_GOGGLES,
     },
   },
 };
@@ -73,22 +73,24 @@ const btnStopWebcam = document.getElementById("btnStopWebcam") as HTMLButtonElem
 const btnStartSession = document.getElementById("btnStartSession") as HTMLButtonElement;
 
 const slYaw = document.getElementById("slYaw") as HTMLInputElement;
-const slPitch = document.getElementById("slPitch") as HTMLInputElement;
-const slRoll = document.getElementById("slRoll") as HTMLInputElement;
-const slIpd = document.getElementById("slIpd") as HTMLInputElement;
-const slFaceW = document.getElementById("slFaceW") as HTMLInputElement;
-const slNoseW = document.getElementById("slNoseW") as HTMLInputElement;
-const slBridgeH = document.getElementById("slBridgeH") as HTMLInputElement;
-const chkBlink = document.getElementById("chkBlink") as HTMLInputElement;
+const valYaw = document.getElementById("valYaw")!;
+const chkOrbit = document.getElementById("chkOrbit") as HTMLInputElement;
+const chkCalipers = document.getElementById("chkCalipers") as HTMLInputElement;
 const chkEars = document.getElementById("chkEars") as HTMLInputElement;
+const chkBlink = document.getElementById("chkBlink") as HTMLInputElement;
 
 let mode: "sandbox" | "webcam" = "sandbox";
-let activeOverlay: "wayfarer" | "aviator" | "goggles" | "mesh" = "wayfarer";
+let activeOverlay: "mesh" | "wayfarer" | "aviator" = "mesh";
 let stream: MediaStream | null = null;
 let rafId = 0;
 let lastFrameTs = performance.now();
 let frameCounter = 0;
 let latestSurface: SurfaceAnalysisResult | null = null;
+let studioData: StudioDataset | null = null;
+const studioImages = new Map<string, HTMLImageElement>();
+let studioSurfaceDone = false;
+let orbitPhase = 0;
+
 const session = new ScanSession({ frontTargetFrames: 8, sideTargetFrames: 6 });
 
 const tracker = new OnDeviceFaceTracker({
@@ -97,7 +99,6 @@ const tracker = new OnDeviceFaceTracker({
 });
 let landmarkerPromise: ReturnType<OnDeviceFaceTracker["getVideoLandmarker"]> | null = null;
 
-// Offscreen canvas for on-device hair/beard pixel sampling every 10 frames
 const sampleCanvas = document.createElement("canvas");
 const sampleCtx = sampleCanvas.getContext("2d", { willReadFrequently: true });
 
@@ -114,119 +115,83 @@ function resizeCanvases(): { w: number; h: number } {
   return { w, h };
 }
 
-function buildSyntheticLandmarks(): Point3D[] {
-  const yaw = (Number(slYaw.value) * Math.PI) / 180;
-  const pitch = (Number(slPitch.value) * Math.PI) / 180;
-  const roll = (Number(slRoll.value) * Math.PI) / 180;
-  const ipdMm = Number(slIpd.value);
-  const faceWMm = Number(slFaceW.value);
-  const noseWMm = Number(slNoseW.value);
-  const bridgeHMm = Number(slBridgeH.value);
-  const blinking = chkBlink.checked;
+async function loadStudioDataset(): Promise<void> {
+  const resp = await fetch("./studio/studio-landmarks.json");
+  const data = (await resp.json()) as StudioDataset;
+  studioData = data;
+  slYaw.max = String(data.keys.length - 1);
+  const centerIdx = Math.floor(data.keys.length / 2);
+  slYaw.value = String(centerIdx);
 
-  const pxPerMm = 2.6;
-  const fw = 960;
-  const fh = 720;
+  // Preload center frame first, then remaining frames in background
+  const preload = (key: string) =>
+    new Promise<void>((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        studioImages.set(key, img);
+        resolve();
+      };
+      img.onerror = () => resolve();
+      img.src = `./studio/${key}.webp`;
+    });
 
-  const pts: Point3D[] = Array.from({ length: LM.TOTAL_WITH_IRIS }, () => ({ x: 0.5, y: 0.5, z: 0 }));
-
-  const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
-  const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
-  const cosR = Math.cos(roll), sinR = Math.sin(roll);
-
-  const project = (mx: number, my: number, mz: number): Point3D => {
-    // Yaw around Y
-    const x1 = mx * cosY + mz * sinY;
-    const z1 = -mx * sinY + mz * cosY;
-    // Pitch around X
-    const y2 = my * cosP - z1 * sinP;
-    const z2 = my * sinP + z1 * cosP;
-    // Roll around Z
-    const x3 = x1 * cosR - y2 * sinR;
-    const y3 = x1 * sinR + y2 * cosR;
-    return {
-      x: 0.5 + (x3 * pxPerMm) / fw,
-      y: 0.48 + (y3 * pxPerMm) / fh,
-      z: -(z2 * pxPerMm) / fw,
-    };
-  };
-
-  const halfIpd = ipdMm / 2;
-  const ir = 11.7 / 2;
-  const irV = blinking ? ir * 0.35 : ir;
-
-  pts[LM.LEFT_IRIS_CENTER] = project(-halfIpd, -12, 8);
-  pts[LM.LEFT_IRIS_LEFT] = project(-halfIpd - ir, -12, 8);
-  pts[LM.LEFT_IRIS_RIGHT] = project(-halfIpd + ir, -12, 8);
-  pts[LM.LEFT_IRIS_TOP] = project(-halfIpd, -12 - irV, 8);
-  pts[LM.LEFT_IRIS_BOTTOM] = project(-halfIpd, -12 + irV, 8);
-
-  pts[LM.RIGHT_IRIS_CENTER] = project(halfIpd, -12, 8);
-  pts[LM.RIGHT_IRIS_LEFT] = project(halfIpd - ir, -12, 8);
-  pts[LM.RIGHT_IRIS_RIGHT] = project(halfIpd + ir, -12, 8);
-  pts[LM.RIGHT_IRIS_TOP] = project(halfIpd, -12 - irV, 8);
-  pts[LM.RIGHT_IRIS_BOTTOM] = project(halfIpd, -12 + irV, 8);
-
-  pts[LM.LEFT_EYE_OUTER] = project(-halfIpd - 14, -12, 4);
-  pts[LM.LEFT_EYE_INNER] = project(-halfIpd + 14, -12, 8);
-  pts[LM.RIGHT_EYE_INNER] = project(halfIpd - 14, -12, 8);
-  pts[LM.RIGHT_EYE_OUTER] = project(halfIpd + 14, -12, 4);
-
-  pts[LM.FOREHEAD_TOP] = project(0, -86, 4);
-  pts[LM.GLABELLA] = project(0, -24, 12);
-  pts[LM.NASION_BRIDGE] = project(0, -12, 10 + bridgeHMm * 0.7);
-  pts[LM.UPPER_BRIDGE] = project(0, -4, 10 + bridgeHMm);
-  pts[LM.MID_BRIDGE] = project(0, 10, 14 + bridgeHMm * 0.8);
-  pts[LM.NOSE_TIP] = project(0, 26, 30);
-  pts[LM.SUBNASALE] = project(0, 34, 14);
-  pts[LM.LEFT_ALARE] = project(-noseWMm / 2, 30, 10);
-  pts[LM.RIGHT_ALARE] = project(noseWMm / 2, 30, 10);
-  pts[LM.LEFT_NOSTRIL_RIM] = project(-noseWMm * 0.44, 32, 12);
-  pts[LM.RIGHT_NOSTRIL_RIM] = project(noseWMm * 0.44, 32, 12);
-  pts[LM.LEFT_BRIDGE_WALL] = project(-9, -6, 10);
-  pts[LM.RIGHT_BRIDGE_WALL] = project(9, -6, 10);
-
-  pts[LM.MOUTH_LEFT] = project(-26, 56, 8);
-  pts[LM.MOUTH_RIGHT] = project(26, 56, 8);
-  pts[LM.UPPER_LIP_TOP] = project(0, 48, 13);
-  pts[LM.UPPER_LIP_CENTER] = project(0, 54, 13);
-  pts[LM.LOWER_LIP_CENTER] = project(0, 58, 13);
-  pts[LM.LOWER_LIP_BOTTOM] = project(0, 64, 12);
-  pts[LM.MENTOLABIAL_DIP] = project(0, 78, 10);
-  pts[LM.CHIN_PROMINENCE] = project(0, 88, 14);
-  pts[LM.CHIN_BOTTOM] = project(0, 102, 4);
-
-  const halfW = faceWMm / 2;
-  pts[LM.FACE_LEFT_CHEEK] = project(-halfW, 6, -18);
-  pts[LM.FACE_RIGHT_CHEEK] = project(halfW, 6, -18);
-  pts[LM.TEMPLE_LEFT] = project(-halfW * 0.96, -24, -18);
-  pts[LM.TEMPLE_RIGHT] = project(halfW * 0.96, -24, -18);
-  pts[LM.JAW_LEFT] = project(-halfW * 0.78, 64, -14);
-  pts[LM.JAW_RIGHT] = project(halfW * 0.78, 64, -14);
-
-  // Fill face oval smoothly for wireframe visualization
-  const ovalCount = FACE_OVAL_CONTOUR.length;
-  for (let i = 0; i < ovalCount; i++) {
-    const idx = FACE_OVAL_CONTOUR[i];
-    if (pts[idx].x === 0.5 && pts[idx].y === 0.5) {
-      const a = (i / ovalCount) * Math.PI * 2 - Math.PI / 2;
-      const rx = halfW * Math.cos(a);
-      const ry = (a < 0 ? 86 : 102) * Math.sin(a);
-      const rz = -18 * Math.abs(Math.cos(a)) + 4;
-      pts[idx] = project(rx, ry, rz);
-    }
-  }
-
-  // Fill remaining holo mesh vertices smoothly around nose/eyes/lips
-  for (const idx of [...HOLO_EYE_LEFT, ...HOLO_EYE_RIGHT, ...HOLO_LIPS_OUTER, ...HOLO_NOSE_RIDGE]) {
-    if (pts[idx].x === 0.5 && pts[idx].y === 0.5) {
-      pts[idx] = project(0, 0, 10);
-    }
-  }
-  return pts;
+  await preload(data.keys[centerIdx]);
+  data.keys.forEach((k, i) => {
+    if (i !== centerIdx) void preload(k);
+  });
 }
 
-function draw2DOverlays(analysis: LiveFaceAnalysis, w: number, h: number) {
+function drawCaliperLine(
+  p1: { x: number; y: number },
+  p2: { x: number; y: number },
+  label: string,
+  color: string,
+  labelOffsetY = -10
+) {
+  ctx2d.save();
+  ctx2d.strokeStyle = color;
+  ctx2d.lineWidth = 1.4;
+  ctx2d.beginPath();
+  ctx2d.moveTo(p1.x, p1.y);
+  ctx2d.lineTo(p2.x, p2.y);
+  ctx2d.stroke();
+
+  // End ticks
+  for (const p of [p1, p2]) {
+    ctx2d.fillStyle = color;
+    ctx2d.beginPath();
+    ctx2d.arc(p.x, p.y, 2.8, 0, Math.PI * 2);
+    ctx2d.fill();
+  }
+
+  // Precision pill label
+  const mx = (p1.x + p2.x) / 2;
+  const my = (p1.y + p2.y) / 2 + labelOffsetY;
+  ctx2d.font = "600 10.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', monospace";
+  const tw = ctx2d.measureText(label).width;
+  const padX = 6;
+  const bh = 16;
+  ctx2d.fillStyle = "rgba(5, 10, 20, 0.84)";
+  ctx2d.strokeStyle = color;
+  ctx2d.lineWidth = 0.9;
+  ctx2d.beginPath();
+  ctx2d.roundRect(mx - tw / 2 - padX, my - bh / 2, tw + padX * 2, bh, 5);
+  ctx2d.fill();
+  ctx2d.stroke();
+
+  ctx2d.fillStyle = "#f8fafc";
+  ctx2d.textAlign = "center";
+  ctx2d.textBaseline = "middle";
+  ctx2d.fillText(label, mx, my + 0.5);
+  ctx2d.restore();
+}
+
+function draw2DOverlays(
+  analysis: LiveFaceAnalysis,
+  w: number,
+  h: number,
+  bgImage?: HTMLImageElement
+) {
   ctx2d.clearRect(0, 0, w, h);
 
   const fw = analysis.frameWidth;
@@ -234,6 +199,17 @@ function draw2DOverlays(analysis: LiveFaceAnalysis, w: number, h: number) {
   const coverScale = Math.max(w / fw, h / fh);
   const ox = (w - fw * coverScale) / 2;
   const oy = (h - fh * coverScale) / 2;
+
+  if (bgImage) {
+    ctx2d.drawImage(bgImage, ox, oy, fw * coverScale, fh * coverScale);
+    // Subtle studio vignette
+    const grad = ctx2d.createRadialGradient(w * 0.5, h * 0.48, w * 0.18, w * 0.5, h * 0.5, w * 0.72);
+    grad.addColorStop(0, "rgba(0,0,0,0)");
+    grad.addColorStop(1, "rgba(4,8,18,0.52)");
+    ctx2d.fillStyle = grad;
+    ctx2d.fillRect(0, 0, w, h);
+  }
+
   const toScreen = (p: Point3D) => ({
     x: p.x * fw * coverScale + ox,
     y: p.y * fh * coverScale + oy,
@@ -241,47 +217,79 @@ function draw2DOverlays(analysis: LiveFaceAnalysis, w: number, h: number) {
 
   const lm = analysis.landmarks;
 
-  // Draw face oval & subtle cyan wireframe in sandbox or mesh mode
-  if (mode === "sandbox" || activeOverlay === "mesh") {
-    ctx2d.strokeStyle = "rgba(56, 189, 248, 0.45)";
-    ctx2d.lineWidth = 1.4;
+  if (activeOverlay === "mesh") {
+    // Crisp 478-point LiDAR triangulation wireframe
+    ctx2d.save();
+    ctx2d.strokeStyle = "rgba(56, 189, 248, 0.24)";
+    ctx2d.lineWidth = 0.75;
     ctx2d.beginPath();
-    FACE_OVAL_CONTOUR.forEach((idx, i) => {
-      const p = toScreen(lm[idx]);
-      if (i === 0) ctx2d.moveTo(p.x, p.y);
-      else ctx2d.lineTo(p.x, p.y);
-    });
-    ctx2d.closePath();
+    for (const [a, b, c] of HOLO_MESH_TRIANGLES) {
+      const pa = toScreen(lm[a]);
+      const pb = toScreen(lm[b]);
+      const pc = toScreen(lm[c]);
+      ctx2d.moveTo(pa.x, pa.y);
+      ctx2d.lineTo(pb.x, pb.y);
+      ctx2d.lineTo(pc.x, pc.y);
+      ctx2d.closePath();
+    }
     ctx2d.stroke();
 
-    // Eyes, irises & nose bridge
-    ctx2d.fillStyle = "#34d399";
-    for (const idx of [LM.LEFT_IRIS_CENTER, LM.RIGHT_IRIS_CENTER, LM.NASION_BRIDGE, LM.NOSE_TIP, LM.LEFT_ALARE, LM.RIGHT_ALARE, LM.MENTOLABIAL_DIP]) {
-      const p = toScreen(lm[idx]);
+    // Subtle anatomical contour lines (face oval, eye orbits, nose ridge, lips)
+    const drawChain = (indices: readonly number[], color: string, closed = false) => {
+      ctx2d.strokeStyle = color;
+      ctx2d.lineWidth = 1.05;
       ctx2d.beginPath();
-      ctx2d.arc(p.x, p.y, 3.2, 0, Math.PI * 2);
-      ctx2d.fill();
-    }
-
-    // Draw holographic mesh triangles in webcam mesh mode
-    if (mode === "webcam" && activeOverlay === "mesh") {
-      ctx2d.strokeStyle = "rgba(56, 189, 248, 0.22)";
-      ctx2d.lineWidth = 0.8;
-      ctx2d.beginPath();
-      for (const [a, b, c] of HOLO_MESH_TRIANGLES) {
-        const pa = toScreen(lm[a]);
-        const pb = toScreen(lm[b]);
-        const pc = toScreen(lm[c]);
-        ctx2d.moveTo(pa.x, pa.y);
-        ctx2d.lineTo(pb.x, pb.y);
-        ctx2d.lineTo(pc.x, pc.y);
-        ctx2d.closePath();
-      }
+      indices.forEach((idx, i) => {
+        const p = toScreen(lm[idx]);
+        if (i === 0) ctx2d.moveTo(p.x, p.y);
+        else ctx2d.lineTo(p.x, p.y);
+      });
+      if (closed) ctx2d.closePath();
       ctx2d.stroke();
-    }
+    };
+    drawChain(FACE_OVAL_CONTOUR, "rgba(56, 189, 248, 0.42)", true);
+    drawChain(HOLO_EYE_LEFT, "rgba(52, 211, 153, 0.55)", true);
+    drawChain(HOLO_EYE_RIGHT, "rgba(52, 211, 153, 0.55)", true);
+    drawChain(HOLO_NOSE_RIDGE, "rgba(56, 189, 248, 0.65)", false);
+    drawChain(HOLO_LIPS_OUTER, "rgba(148, 163, 184, 0.35)", true);
+
+    // Animated horizontal LiDAR scanline beam
+    const scanY = ((performance.now() * 0.08) % (h * 0.72)) + h * 0.14;
+    const beam = ctx2d.createLinearGradient(0, scanY - 18, 0, scanY + 18);
+    beam.addColorStop(0, "rgba(56, 189, 248, 0)");
+    beam.addColorStop(0.5, "rgba(56, 189, 248, 0.24)");
+    beam.addColorStop(1, "rgba(56, 189, 248, 0)");
+    ctx2d.fillStyle = beam;
+    ctx2d.fillRect(0, scanY - 18, w, 36);
+    ctx2d.restore();
   }
 
-  // Draw 3D Ear Anchors & Sunglass Temple Arm Paths
+  // Precision millimeter calipers
+  if (chkCalipers.checked) {
+    const m = analysis.measurements;
+    drawCaliperLine(
+      toScreen(lm[LM.LEFT_IRIS_CENTER]),
+      toScreen(lm[LM.RIGHT_IRIS_CENTER]),
+      `IPD ${m.interpupillaryDistanceMm.toFixed(1)} mm`,
+      "#34d399",
+      -18
+    );
+    drawCaliperLine(
+      toScreen(lm[LM.LEFT_ALARE]),
+      toScreen(lm[LM.RIGHT_ALARE]),
+      `Nose ${m.noseWidthMm.toFixed(1)} mm`,
+      "#38bdf8",
+      14
+    );
+    drawCaliperLine(
+      toScreen(lm[LM.FACE_LEFT_CHEEK]),
+      toScreen(lm[LM.FACE_RIGHT_CHEEK]),
+      `Face ${m.faceWidthMm.toFixed(1)} mm`,
+      "rgba(167, 139, 250, 0.9)",
+      -26
+    );
+  }
+
   const ears = estimateEarGeometry(
     analysis,
     latestSurface
@@ -289,13 +297,14 @@ function draw2DOverlays(analysis: LiveFaceAnalysis, w: number, h: number) {
       : undefined
   );
 
+  // 3D Ear Anchors & Sunglass Temple Arm Paths
   if (chkEars.checked) {
     const drawArm = (path: [Point3D, Point3D, Point3D], vis: number) => {
       if (vis < 0.2) return;
       ctx2d.save();
-      ctx2d.strokeStyle = `rgba(251, 191, 36, ${Math.min(0.95, vis)})`;
-      ctx2d.lineWidth = 2.4;
-      ctx2d.setLineDash([5, 4]);
+      ctx2d.strokeStyle = `rgba(251, 191, 36, ${Math.min(0.92, vis)})`;
+      ctx2d.lineWidth = 2.0;
+      ctx2d.setLineDash([4, 3]);
       ctx2d.beginPath();
       path.forEach((pt, i) => {
         const sp = toScreen(pt);
@@ -307,7 +316,7 @@ function draw2DOverlays(analysis: LiveFaceAnalysis, w: number, h: number) {
       ctx2d.setLineDash([]);
       ctx2d.fillStyle = "#fbbf24";
       ctx2d.beginPath();
-      ctx2d.arc(hook.x, hook.y, 4.5, 0, Math.PI * 2);
+      ctx2d.arc(hook.x, hook.y, 4, 0, Math.PI * 2);
       ctx2d.fill();
       ctx2d.restore();
     };
@@ -320,15 +329,19 @@ function draw2DOverlays(analysis: LiveFaceAnalysis, w: number, h: number) {
 
 function updateUI(analysis: LiveFaceAnalysis, ears: ReturnType<typeof estimateEarGeometry>) {
   const m = analysis.measurements;
-  hudStatus.textContent = analysis.isReadyForFrontCapture
-    ? "Front Aligned"
-    : analysis.isReadyForSideCapture
-      ? "Side Profile Aligned"
-      : mode === "sandbox"
-        ? "Sandbox Active"
-        : "Adjust Pose";
+  hudStatus.textContent =
+    mode === "sandbox"
+      ? "PBR 3D Studio Scan · 478 pts"
+      : analysis.isReadyForFrontCapture
+        ? "Front Aligned"
+        : analysis.isReadyForSideCapture
+          ? "Side Profile Aligned"
+          : "Adjust Pose";
   hudScale.textContent = `Scale: ${analysis.mmPerPx.toFixed(3)} mm/px`;
-  hudGuidance.textContent = analysis.guidanceMessage;
+  hudGuidance.textContent =
+    mode === "sandbox"
+      ? `Real 478-point MediaPipe landmarks on PBR 3D studio head · Yaw ${analysis.headPose.yawDeg.toFixed(1)}°`
+      : analysis.guidanceMessage;
 
   metricsGrid.innerHTML = [
     ["IPD", `${m.interpupillaryDistanceMm.toFixed(1)} mm`],
@@ -343,8 +356,8 @@ function updateUI(analysis: LiveFaceAnalysis, ears: ReturnType<typeof estimateEa
     .map(([k, v]) => `<div class="metric-tile"><div class="metric-label">${k}</div><div class="metric-val">${v}</div></div>`)
     .join("");
 
-  const beardLabel = latestSurface ? latestSurface.facialHair.level.replace(/_/g, " ") : "Webcam Required";
-  const hairLabel = latestSurface ? latestSurface.hair.foreheadCoverage.replace(/_/g, " ") : "Webcam Required";
+  const beardLabel = latestSurface ? latestSurface.facialHair.level.replace(/_/g, " ") : "Sampling...";
+  const hairLabel = latestSurface ? latestSurface.hair.foreheadCoverage.replace(/_/g, " ") : "Sampling...";
   const sealImpact = latestSurface ? `${latestSurface.facialHair.sealImpactScore}/100` : "--";
 
   earSurfaceGrid.innerHTML = [
@@ -391,8 +404,13 @@ function updateUI(analysis: LiveFaceAnalysis, ears: ReturnType<typeof estimateEa
   `;
 }
 
-function renderFrame(analysis: LiveFaceAnalysis, w: number, h: number) {
-  const ears = draw2DOverlays(analysis, w, h);
+function renderFrame(
+  analysis: LiveFaceAnalysis,
+  w: number,
+  h: number,
+  bgImage?: HTMLImageElement
+) {
+  const ears = draw2DOverlays(analysis, w, h, bgImage);
 
   if (activeOverlay !== "mesh") {
     const asset = OVERLAY_ASSETS[activeOverlay];
@@ -402,11 +420,11 @@ function renderFrame(analysis: LiveFaceAnalysis, w: number, h: number) {
       lighting: latestSurface
         ? {
             ambientRgb: [
-              Math.min(1.15, Math.max(0.85, latestSurface.skinBaselineRgb[0] / 170)),
-              Math.min(1.15, Math.max(0.85, latestSurface.skinBaselineRgb[1] / 145)),
-              Math.min(1.15, Math.max(0.85, latestSurface.skinBaselineRgb[2] / 125)),
+              Math.min(1.12, Math.max(0.88, latestSurface.skinBaselineRgb[0] / 170)),
+              Math.min(1.12, Math.max(0.88, latestSurface.skinBaselineRgb[1] / 145)),
+              Math.min(1.12, Math.max(0.88, latestSurface.skinBaselineRgb[2] / 125)),
             ],
-            specularStrength: 0.24,
+            specularStrength: 0.25,
           }
         : { specularStrength: 0.22 },
     });
@@ -417,20 +435,60 @@ function renderFrame(analysis: LiveFaceAnalysis, w: number, h: number) {
   updateUI(analysis, ears);
 }
 
-function runSandboxTick() {
-  const { w, h } = resizeCanvases();
-  const lm = buildSyntheticLandmarks();
-  const analysis = analyzeFrame(lm, 960, 720, undefined, w, h);
-  if (analysis) {
-    renderFrame(analysis, w, h);
+function runStudioLoop() {
+  if (mode !== "sandbox") return;
+  const now = performance.now();
+  const dt = now - lastFrameTs;
+  if (dt > 0 && dt < 200) hudFps.textContent = `${Math.max(15, Math.min(60, Math.round(1000 / dt)))} fps`;
+  lastFrameTs = now;
+
+  if (studioData && studioData.keys.length > 0) {
+    let idx = Number(slYaw.value);
+    if (chkOrbit.checked) {
+      orbitPhase += 0.018;
+      const norm = (Math.sin(orbitPhase) + 1) * 0.5;
+      idx = Math.round(norm * (studioData.keys.length - 1));
+      slYaw.value = String(idx);
+    }
+    const key = studioData.keys[Math.min(studioData.keys.length - 1, Math.max(0, idx))];
+    valYaw.textContent = `${studioData.yaws[idx].toFixed(1)}°`;
+
+    const rawPts = studioData.frames[key];
+    const lm: Point3D[] = rawPts.map(([x, y, z]) => ({ x, y, z }));
+    if (chkBlink.checked) {
+      const lc = lm[LM.LEFT_IRIS_CENTER];
+      const rc = lm[LM.RIGHT_IRIS_CENTER];
+      lm[LM.LEFT_IRIS_TOP] = { ...lc, y: lc.y - 0.001 };
+      lm[LM.LEFT_IRIS_BOTTOM] = { ...lc, y: lc.y + 0.001 };
+      lm[LM.RIGHT_IRIS_TOP] = { ...rc, y: rc.y - 0.001 };
+      lm[LM.RIGHT_IRIS_BOTTOM] = { ...rc, y: rc.y + 0.001 };
+    }
+
+    const { w, h } = resizeCanvases();
+    const analysis = analyzeFrame(lm, studioData.width, studioData.height, undefined, w, h);
+    const bgImg = studioImages.get(key) ?? studioImages.values().next().value;
+
+    if (analysis && bgImg) {
+      if (!studioSurfaceDone && sampleCtx) {
+        sampleCanvas.width = 320;
+        sampleCanvas.height = Math.round((320 * studioData.height) / studioData.width);
+        sampleCtx.drawImage(bgImg, 0, 0, sampleCanvas.width, sampleCanvas.height);
+        const imgData = sampleCtx.getImageData(0, 0, sampleCanvas.width, sampleCanvas.height);
+        latestSurface = analyzeFacialSurface(imgData, analysis);
+        studioSurfaceDone = true;
+      }
+      renderFrame(analysis, w, h, bgImg);
+    }
   }
+
+  rafId = requestAnimationFrame(runStudioLoop);
 }
 
 async function runWebcamLoop() {
   if (mode !== "webcam") return;
   const now = performance.now();
   const dt = now - lastFrameTs;
-  if (dt > 0) hudFps.textContent = `${Math.min(60, Math.round(1000 / dt))} fps`;
+  if (dt > 0 && dt < 200) hudFps.textContent = `${Math.max(15, Math.min(60, Math.round(1000 / dt)))} fps`;
   lastFrameTs = now;
 
   try {
@@ -471,7 +529,9 @@ async function runWebcamLoop() {
 }
 
 async function startWebcam() {
+  cancelAnimationFrame(rafId);
   mode = "webcam";
+  latestSurface = null;
   btnModeWebcam.classList.add("active");
   btnModeSandbox.classList.remove("active");
   sandboxControls.classList.add("hidden");
@@ -493,7 +553,7 @@ async function startWebcam() {
     await video.play();
     rafId = requestAnimationFrame(runWebcamLoop);
   } catch (err) {
-    hudGuidance.textContent = `Camera unavailable (${err instanceof Error ? err.message : "denied"}) — switched back to 3D Sandbox.`;
+    hudGuidance.textContent = `Camera unavailable (${err instanceof Error ? err.message : "denied"}) — switched back to 3D Studio Scan.`;
     stopWebcam();
   }
 }
@@ -505,16 +565,16 @@ function stopWebcam() {
   video.srcObject = null;
   video.classList.remove("active");
   latestSurface = null;
+  studioSurfaceDone = false;
   mode = "sandbox";
   btnModeSandbox.classList.add("active");
   btnModeWebcam.classList.remove("active");
   sandboxControls.classList.remove("hidden");
   webcamControls.classList.add("hidden");
   glRenderer.resetSmoothing();
-  runSandboxTick();
+  rafId = requestAnimationFrame(runStudioLoop);
 }
 
-// Wire controls
 btnModeSandbox.addEventListener("click", stopWebcam);
 btnModeWebcam.addEventListener("click", () => void startWebcam());
 btnStopWebcam.addEventListener("click", stopWebcam);
@@ -529,29 +589,13 @@ document.querySelectorAll<HTMLButtonElement>(".ov-btn").forEach((btn) => {
     document.querySelectorAll(".ov-btn").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
     activeOverlay = btn.dataset.overlay as typeof activeOverlay;
-    if (mode === "sandbox") runSandboxTick();
   });
 });
 
-const syncSliderLabels = () => {
-  document.getElementById("valYaw")!.textContent = `${slYaw.value}°`;
-  document.getElementById("valPitch")!.textContent = `${slPitch.value}°`;
-  document.getElementById("valRoll")!.textContent = `${slRoll.value}°`;
-  document.getElementById("valIpd")!.textContent = `${slIpd.value} mm`;
-  document.getElementById("valFaceW")!.textContent = `${slFaceW.value} mm`;
-  document.getElementById("valNoseW")!.textContent = `${slNoseW.value} mm`;
-  document.getElementById("valBridgeH")!.textContent = `${slBridgeH.value} mm`;
-  if (mode === "sandbox") runSandboxTick();
-};
-
-[slYaw, slPitch, slRoll, slIpd, slFaceW, slNoseW, slBridgeH, chkBlink, chkEars].forEach((el) => {
-  el.addEventListener("input", syncSliderLabels);
-  el.addEventListener("change", syncSliderLabels);
+slYaw.addEventListener("input", () => {
+  chkOrbit.checked = false;
 });
 
-window.addEventListener("resize", () => {
-  if (mode === "sandbox") runSandboxTick();
+void loadStudioDataset().then(() => {
+  rafId = requestAnimationFrame(runStudioLoop);
 });
-
-// Initial render
-syncSliderLabels();
