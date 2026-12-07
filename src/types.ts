@@ -50,6 +50,14 @@ export interface FaceMeasurements {
   faceWidthMm: number;
   faceHeightMm: number;
   interpupillaryDistanceMm: number;
+  /** Inner eye corner (endocanthion-to-endocanthion) span in millimeters. */
+  intercanthalWidthMm: number;
+  /** Bigonial jaw width in millimeters. */
+  jawWidthMm: number;
+  /** Temporal (temple-to-temple) width in millimeters. */
+  templeWidthMm: number;
+  /** 0–100 bilateral facial symmetry index comparing left/right landmarks to the facial midline. */
+  facialSymmetryScore: number;
   nasalBridgeProfile: NasalBridgeProfile;
   noseProjectionProfile: NoseProjectionProfile;
   chinProfile: ChinProfile;

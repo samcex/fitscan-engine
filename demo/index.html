@@ -1,0 +1,1052 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FitScan Engine — Interactive 3D Face Anthropometry Sandbox</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "@mediapipe/tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/vision_bundle.mjs"
+        }
+      }
+    </script>
+    <style>
+      :root {
+        --bg: #070b14;
+        --panel: #0d1424;
+        --panel-2: #121c31;
+        --border: rgba(148, 163, 184, 0.16);
+        --text: #e2e8f0;
+        --muted: #94a3b8;
+        --accent: #38bdf8;
+        --accent-2: #818cf8;
+        --ok: #34d399;
+        --warn: #fbbf24;
+        --danger: #f87171;
+        --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: radial-gradient(circle at 18% 12%, rgba(56, 189, 248, 0.12), transparent 42%),
+          radial-gradient(circle at 82% 88%, rgba(129, 140, 248, 0.12), transparent 45%),
+          var(--bg);
+        color: var(--text);
+        font-family: var(--sans);
+        min-height: 100vh;
+        line-height: 1.45;
+      }
+
+      a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+
+      .container {
+        max-width: 1320px;
+        margin: 0 auto;
+        padding: 20px 24px 36px;
+      }
+
+      /* Local-run banner */
+      .local-banner {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        background: linear-gradient(90deg, rgba(56, 189, 248, 0.12), rgba(129, 140, 248, 0.12));
+        border: 1px solid rgba(56, 189, 248, 0.28);
+        border-radius: 12px;
+        padding: 10px 16px;
+        margin-bottom: 18px;
+        font-size: 0.875rem;
+      }
+
+      .local-banner code {
+        font-family: var(--mono);
+        background: rgba(15, 23, 42, 0.78);
+        border: 1px solid var(--border);
+        padding: 2px 7px;
+        border-radius: 6px;
+        color: #7dd3fc;
+        font-size: 0.82rem;
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        padding: 3px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: rgba(15, 23, 42, 0.7);
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .badge.ok {
+        color: var(--ok);
+        border-color: rgba(52, 211, 153, 0.35);
+        background: rgba(52, 211, 153, 0.1);
+      }
+      .badge.warn {
+        color: var(--warn);
+        border-color: rgba(251, 191, 36, 0.35);
+        background: rgba(251, 191, 36, 0.1);
+      }
+      .badge.accent {
+        color: var(--accent);
+        border-color: rgba(56, 189, 248, 0.35);
+        background: rgba(56, 189, 248, 0.1);
+      }
+
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+
+      header h1 {
+        margin: 0;
+        font-size: 1.55rem;
+        letter-spacing: -0.02em;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      header p {
+        margin: 4px 0 0;
+        color: var(--muted);
+        font-size: 0.92rem;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: 320px minmax(360px, 1fr) 340px;
+        gap: 18px;
+        align-items: start;
+      }
+
+      @media (max-width: 1120px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .card {
+        background: rgba(13, 20, 36, 0.88);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 16px;
+        backdrop-filter: blur(10px);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
+      }
+
+      .card-title {
+        font-size: 0.82rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+        margin: 0 0 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      /* Controls */
+      .control-group {
+        margin-bottom: 13px;
+      }
+
+      .control-header {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.84rem;
+        margin-bottom: 4px;
+      }
+
+      .control-value {
+        font-family: var(--mono);
+        color: var(--accent);
+        font-weight: 600;
+      }
+
+      input[type="range"] {
+        width: 100%;
+        accent-color: var(--accent);
+        cursor: pointer;
+      }
+
+      .divider {
+        height: 1px;
+        background: var(--border);
+        margin: 14px 0;
+      }
+
+      .toggle-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        background: var(--panel-2);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 10px 12px;
+        margin-top: 8px;
+      }
+
+      .toggle-row label {
+        font-size: 0.86rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .toggle-row small {
+        display: block;
+        font-size: 0.75rem;
+        color: var(--muted);
+        font-weight: 400;
+      }
+
+      .switch {
+        position: relative;
+        width: 44px;
+        height: 24px;
+        flex-shrink: 0;
+      }
+
+      .switch input {
+        opacity: 0;
+        width: 0;
+        height: 0;
+      }
+
+      .slider-pill {
+        position: absolute;
+        inset: 0;
+        background: #334155;
+        border-radius: 999px;
+        transition: 0.2s;
+        cursor: pointer;
+      }
+
+      .slider-pill::before {
+        content: "";
+        position: absolute;
+        height: 18px;
+        width: 18px;
+        left: 3px;
+        bottom: 3px;
+        background: #f8fafc;
+        border-radius: 50%;
+        transition: 0.2s;
+      }
+
+      .switch input:checked + .slider-pill {
+        background: var(--accent);
+      }
+
+      .switch input:checked + .slider-pill::before {
+        transform: translateX(20px);
+      }
+
+      .preset-bar {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-top: 12px;
+      }
+
+      button.preset-btn {
+        background: var(--panel-2);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 7px 10px;
+        font-size: 0.78rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: border-color 0.15s, background 0.15s;
+      }
+
+      button.preset-btn:hover {
+        border-color: rgba(56, 189, 248, 0.55);
+        background: rgba(56, 189, 248, 0.12);
+      }
+
+      /* Canvas stage */
+      .stage-wrap {
+        position: relative;
+        border-radius: 12px;
+        overflow: hidden;
+        background: radial-gradient(circle at 50% 45%, #111c33 0%, #060a12 85%);
+        border: 1px solid var(--border);
+      }
+
+      canvas {
+        display: block;
+        width: 100%;
+        height: auto;
+        aspect-ratio: 1 / 1;
+      }
+
+      .guidance-pill {
+        margin-top: 12px;
+        padding: 10px 14px;
+        border-radius: 10px;
+        font-size: 0.88rem;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        border: 1px solid var(--border);
+        background: var(--panel-2);
+      }
+
+      .guidance-pill.ready {
+        border-color: rgba(52, 211, 153, 0.4);
+        background: rgba(52, 211, 153, 0.1);
+        color: #a7f3d0;
+      }
+
+      .guidance-pill.side {
+        border-color: rgba(56, 189, 248, 0.45);
+        background: rgba(56, 189, 248, 0.1);
+        color: #bae6fd;
+      }
+
+      .guidance-pill.warn {
+        border-color: rgba(251, 191, 36, 0.4);
+        background: rgba(251, 191, 36, 0.1);
+        color: #fde68a;
+      }
+
+      /* Pose & Metrics */
+      .pose-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+
+      .pose-box {
+        background: var(--panel-2);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 8px 10px;
+        text-align: center;
+      }
+
+      .pose-box .label {
+        font-size: 0.72rem;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+
+      .pose-box .val {
+        font-family: var(--mono);
+        font-size: 1.05rem;
+        font-weight: 700;
+        color: var(--text);
+        margin-top: 2px;
+      }
+
+      .metric-list {
+        display: grid;
+        gap: 6px;
+      }
+
+      .metric-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 7px 10px;
+        border-radius: 8px;
+        background: rgba(18, 28, 49, 0.65);
+        border: 1px solid rgba(148, 163, 184, 0.09);
+        font-size: 0.84rem;
+      }
+
+      .metric-row .name {
+        color: var(--muted);
+      }
+
+      .metric-row .val {
+        font-family: var(--mono);
+        font-weight: 600;
+        color: var(--text);
+      }
+
+      .profile-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 12px;
+      }
+
+      .error-box {
+        display: none;
+        margin-bottom: 16px;
+        padding: 14px 16px;
+        border-radius: 12px;
+        border: 1px solid rgba(248, 113, 113, 0.45);
+        background: rgba(248, 113, 113, 0.1);
+        color: #fecaca;
+        font-size: 0.88rem;
+      }
+
+      .error-box code {
+        font-family: var(--mono);
+        background: rgba(15, 23, 42, 0.7);
+        padding: 2px 6px;
+        border-radius: 5px;
+      }
+
+      footer {
+        margin-top: 24px;
+        padding-top: 16px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 10px;
+        color: var(--muted);
+        font-size: 0.82rem;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="local-banner">
+        <div>
+          <strong>How to run locally:</strong>
+          Run <code>npm run build &amp;&amp; npx serve .</code> in the repository root and open
+          <code>http://localhost:3000/demo/</code>
+        </div>
+        <span class="badge accent">Zero-Build ESM · 100% On-Device</span>
+      </div>
+
+      <div id="loadError" class="error-box"></div>
+
+      <header>
+        <div>
+          <h1>
+            <span>FitScan Engine</span>
+            <span class="badge ok">478-Point Synthetic 3D Sandbox</span>
+          </h1>
+          <p>
+            Real-time millimeter-calibrated 3D facial anthropometry directly from
+            <code>../dist/index.js</code> — no webcam required.
+          </p>
+        </div>
+        <div id="perfBadge" class="badge">analyzeFrame(): -- ms</div>
+      </header>
+
+      <div class="grid">
+        <!-- Left column: Sliders -->
+        <section class="card">
+          <h2 class="card-title">
+            <span>3D Face &amp; Pose Controls</span>
+            <span class="badge">Live</span>
+          </h2>
+
+          <div class="control-group">
+            <div class="control-header">
+              <span>Head Yaw</span>
+              <span class="control-value" id="val-yaw">0°</span>
+            </div>
+            <input id="ctrl-yaw" type="range" min="-65" max="65" step="1" value="0" />
+          </div>
+
+          <div class="control-group">
+            <div class="control-header">
+              <span>Head Pitch</span>
+              <span class="control-value" id="val-pitch">0°</span>
+            </div>
+            <input id="ctrl-pitch" type="range" min="-35" max="35" step="1" value="0" />
+          </div>
+
+          <div class="control-group">
+            <div class="control-header">
+              <span>Head Roll</span>
+              <span class="control-value" id="val-roll">0°</span>
+            </div>
+            <input id="ctrl-roll" type="range" min="-30" max="30" step="1" value="0" />
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="control-group">
+            <div class="control-header">
+              <span>Interpupillary Distance (IPD)</span>
+              <span class="control-value" id="val-ipd">63.0 mm</span>
+            </div>
+            <input id="ctrl-ipd" type="range" min="52" max="74" step="0.5" value="63" />
+          </div>
+
+          <div class="control-group">
+            <div class="control-header">
+              <span>Face Width (Bizygomatic)</span>
+              <span class="control-value" id="val-faceWidth">140.0 mm</span>
+            </div>
+            <input id="ctrl-faceWidth" type="range" min="118" max="168" step="1" value="140" />
+          </div>
+
+          <div class="control-group">
+            <div class="control-header">
+              <span>Nose Width (Alare)</span>
+              <span class="control-value" id="val-noseWidth">39.0 mm</span>
+            </div>
+            <input id="ctrl-noseWidth" type="range" min="28" max="54" step="0.5" value="39" />
+          </div>
+
+          <div class="control-group">
+            <div class="control-header">
+              <span>Nasal Bridge Height</span>
+              <span class="control-value" id="val-bridgeHeight">10.5 mm</span>
+            </div>
+            <input id="ctrl-bridgeHeight" type="range" min="5" max="17" step="0.5" value="10.5" />
+          </div>
+
+          <div class="toggle-row">
+            <label for="ctrl-blink">
+              Simulate Blink
+              <small>Tests vertical iris blink/squint guard</small>
+            </label>
+            <label class="switch">
+              <input id="ctrl-blink" type="checkbox" />
+              <span class="slider-pill"></span>
+            </label>
+          </div>
+
+          <div class="preset-bar">
+            <button class="preset-btn" data-preset="frontal">Reset Frontal</button>
+            <button class="preset-btn" data-preset="side">Side Profile (45°)</button>
+            <button class="preset-btn" data-preset="highBridge">High Bridge</button>
+            <button class="preset-btn" data-preset="lowBridge">Low Bridge</button>
+          </div>
+        </section>
+
+        <!-- Center column: 478-point Wireframe Canvas -->
+        <section class="card">
+          <h2 class="card-title">
+            <span>Live 478-Landmark 3D Wireframe</span>
+            <span id="captureBadge" class="badge ok">Front Ready</span>
+          </h2>
+
+          <div class="stage-wrap">
+            <canvas id="meshCanvas" width="760" height="760"></canvas>
+          </div>
+
+          <div id="guidancePill" class="guidance-pill ready">
+            <span id="guidanceText">Hold still — auto-capturing...</span>
+            <span id="scaleChip" class="badge">Scale: -- mm/px</span>
+          </div>
+        </section>
+
+        <!-- Right column: Real-time analyzeFrame() outputs -->
+        <section class="card">
+          <h2 class="card-title">
+            <span>analyzeFrame() Telemetry</span>
+            <span id="confBadge" class="badge accent">Conf: --%</span>
+          </h2>
+
+          <div class="pose-grid">
+            <div class="pose-box">
+              <div class="label">Yaw</div>
+              <div class="val" id="out-yaw">0.0°</div>
+            </div>
+            <div class="pose-box">
+              <div class="label">Pitch</div>
+              <div class="val" id="out-pitch">0.0°</div>
+            </div>
+            <div class="pose-box">
+              <div class="label">Roll</div>
+              <div class="val" id="out-roll">0.0°</div>
+            </div>
+          </div>
+
+          <div class="metric-list" id="metricList"></div>
+
+          <div class="profile-chips" id="profileChips"></div>
+        </section>
+      </div>
+
+      <footer>
+        <div>
+          Built by <strong>Samir Xhaferi</strong> (<a href="https://github.com/samcex" target="_blank" rel="noreferrer">@samcex</a>)
+          · Powered by <a href="https://maskfit.ch" target="_blank" rel="noreferrer">maskfit.ch</a>
+        </div>
+        <div>@samcex/fitscan-engine · Dual-licensed AGPL-3.0-or-later / Commercial</div>
+      </footer>
+    </div>
+
+    <script type="module">
+      const loadErrorEl = document.getElementById("loadError");
+
+      let engine;
+      try {
+        engine = await import("../dist/index.js");
+      } catch (err) {
+        loadErrorEl.style.display = "block";
+        loadErrorEl.innerHTML =
+          `<strong>Could not load <code>../dist/index.js</code>.</strong> ` +
+          `Make sure you built the library and are serving the repository root over HTTP:<br/>` +
+          `<code>npm run build &amp;&amp; npx serve .</code> → then open <code>http://localhost:3000/demo/</code>.<br/>` +
+          `<small>Error: ${err?.message ?? err}</small>`;
+        throw err;
+      }
+
+      const {
+        analyzeFrame,
+        extractSideProfileSample,
+        LM,
+        FACE_OVAL_CONTOUR,
+        HOLO_MESH_TRIANGLES,
+        HOLO_EYE_LEFT,
+        HOLO_EYE_RIGHT,
+        HOLO_LIPS_OUTER,
+        HOLO_NOSE_RIDGE,
+      } = engine;
+
+      const canvas = document.getElementById("meshCanvas");
+      const ctx = canvas.getContext("2d");
+
+      const state = {
+        yaw: 0,
+        pitch: 0,
+        roll: 0,
+        ipd: 63.0,
+        faceWidth: 140.0,
+        noseWidth: 39.0,
+        bridgeHeight: 10.5,
+        blink: false,
+      };
+
+      const CONTROLS = [
+        { id: "yaw", key: "yaw", fmt: (v) => `${v}°` },
+        { id: "pitch", key: "pitch", fmt: (v) => `${v}°` },
+        { id: "roll", key: "roll", fmt: (v) => `${v}°` },
+        { id: "ipd", key: "ipd", fmt: (v) => `${Number(v).toFixed(1)} mm` },
+        { id: "faceWidth", key: "faceWidth", fmt: (v) => `${Number(v).toFixed(1)} mm` },
+        { id: "noseWidth", key: "noseWidth", fmt: (v) => `${Number(v).toFixed(1)} mm` },
+        { id: "bridgeHeight", key: "bridgeHeight", fmt: (v) => `${Number(v).toFixed(1)} mm` },
+      ];
+
+      function syncInputsFromState() {
+        for (const c of CONTROLS) {
+          const input = document.getElementById(`ctrl-${c.id}`);
+          const label = document.getElementById(`val-${c.id}`);
+          input.value = String(state[c.key]);
+          label.textContent = c.fmt(state[c.key]);
+        }
+        document.getElementById("ctrl-blink").checked = state.blink;
+      }
+
+      for (const c of CONTROLS) {
+        const input = document.getElementById(`ctrl-${c.id}`);
+        input.addEventListener("input", () => {
+          state[c.key] = parseFloat(input.value);
+          document.getElementById(`val-${c.id}`).textContent = c.fmt(state[c.key]);
+          render();
+        });
+      }
+
+      document.getElementById("ctrl-blink").addEventListener("change", (e) => {
+        state.blink = e.target.checked;
+        render();
+      });
+
+      const PRESETS = {
+        frontal: { yaw: 0, pitch: 0, roll: 0, ipd: 63, faceWidth: 140, noseWidth: 39, bridgeHeight: 10.5, blink: false },
+        side: { yaw: 45, pitch: 0, roll: 0, ipd: 63, faceWidth: 140, noseWidth: 39, bridgeHeight: 10.5, blink: false },
+        highBridge: { yaw: 18, pitch: -4, roll: 0, ipd: 65, faceWidth: 144, noseWidth: 36, bridgeHeight: 15.5, blink: false },
+        lowBridge: { yaw: -16, pitch: 3, roll: 0, ipd: 62, faceWidth: 148, noseWidth: 44, bridgeHeight: 6.0, blink: false },
+      };
+
+      document.querySelectorAll("[data-preset]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          Object.assign(state, PRESETS[btn.dataset.preset]);
+          syncInputsFromState();
+          render();
+        });
+      });
+
+      /**
+       * Builds a realistic 3D 478-landmark synthetic human face in normalized [0..1] space,
+       * populating every vertex referenced by LM, FACE_OVAL_CONTOUR, HOLO_MESH_TRIANGLES,
+       * HOLO_EYE_LEFT, HOLO_EYE_RIGHT, HOLO_LIPS_OUTER, and HOLO_NOSE_RIDGE.
+       */
+      function buildSynthetic478Face(params) {
+        const W = canvas.width;
+        const H = canvas.height;
+        const pxPerMm = 2.9;
+        const irisMm = 11.7;
+        const fw = params.faceWidth;
+        const halfFw = fw / 2;
+        const halfIpd = params.ipd / 2;
+        const halfNose = params.noseWidth / 2;
+        const bh = params.bridgeHeight;
+        const ir = irisMm / 2;
+        const blinkScaleY = params.blink ? 0.28 : 1.0;
+
+        // 3D rotation (yaw -> pitch -> roll), +z = protruding toward viewer
+        const yawR = (params.yaw * Math.PI) / 180;
+        const pitchR = (params.pitch * Math.PI) / 180;
+        const rollR = (params.roll * Math.PI) / 180;
+        const cy = Math.cos(yawR), sy = Math.sin(yawR);
+        const cp = Math.cos(pitchR), sp = Math.sin(pitchR);
+        const cr = Math.cos(rollR), sr = Math.sin(rollR);
+
+        const pts = Array.from({ length: LM.TOTAL_WITH_IRIS }, () => ({ x: 0.5, y: 0.5, z: 0 }));
+
+        const set = (idx, xMm, yMm, zMm) => {
+          // Pitch (around X)
+          const y1 = yMm * cp - zMm * sp;
+          const z1 = yMm * sp + zMm * cp;
+          // Yaw (around Y)
+          const x2 = xMm * cy + z1 * sy;
+          const z2 = -xMm * sy + z1 * cy;
+          // Roll (around Z)
+          const x3 = x2 * cr - y1 * sr;
+          const y3 = x2 * sr + y1 * cr;
+
+          pts[idx] = {
+            x: 0.5 + (x3 * pxPerMm) / W,
+            y: 0.46 + (y3 * pxPerMm) / H,
+            z: -(z2 * pxPerMm) / W,
+          };
+        };
+
+        const sym = (leftIdx, rightIdx, xAbs, yMm, zMm) => {
+          set(leftIdx, -xAbs, yMm, zMm);
+          set(rightIdx, xAbs, yMm, zMm);
+        };
+
+        // Centerline (forehead -> nose -> lips -> chin)
+        set(LM.FOREHEAD_TOP, 0, -76, -8);
+        set(151, 0, -44, 4);
+        set(LM.GLABELLA, 0, -16, 7);
+        set(LM.NASION_BRIDGE, 0, 0, bh);
+        set(LM.UPPER_BRIDGE, 0, 9, bh);
+        set(LM.MID_BRIDGE, 0, 22, bh + 4.5);
+        set(195, 0, 32, bh + 8.5);
+        set(5, 0, 40, bh + 11.5);
+        set(LM.NOSE_TIP, 0, 47, Math.max(18, bh + 12.5));
+        set(LM.SUBNASALE, 0, 54, 4);
+        set(LM.UPPER_LIP_TOP, 0, 65, 7);
+        set(LM.UPPER_LIP_CENTER, 0, 71, 8);
+        set(LM.LOWER_LIP_CENTER, 0, 74, 8);
+        set(LM.LOWER_LIP_BOTTOM, 0, 81, 6);
+        set(LM.MENTOLABIAL_DIP, 0, 93, 2);
+        set(LM.CHIN_PROMINENCE, 0, 103, 7);
+        set(LM.CHIN_BOTTOM, 0, 117, -4);
+
+        // Forehead & brow mesh
+        sym(109, 338, halfFw * 0.28, -73, -11);
+        sym(67, 297, halfFw * 0.52, -65, -16);
+        sym(103, 332, halfFw * 0.72, -54, -22);
+        sym(54, 284, halfFw * 0.86, -40, -28);
+        sym(21, 251, halfFw * 0.94, -24, -30);
+        sym(162, 389, halfFw * 0.98, -14, -32);
+        sym(LM.TEMPLE_LEFT, LM.TEMPLE_RIGHT, halfFw * 0.98, -4, -30);
+
+        sym(107, 336, halfIpd * 0.42, -17, 6);
+        sym(66, 296, halfIpd * 0.88, -22, 4);
+        sym(105, 334, halfIpd * 0.85, -34, 0);
+        sym(63, 293, halfIpd * 1.24, -25, -4);
+        sym(70, 300, halfIpd * 1.48, -15, -10);
+
+        // Eyes & eyelids (with blink animation)
+        sym(LM.LEFT_EYE_OUTER, LM.RIGHT_EYE_OUTER, halfIpd + 14, 0, -4);
+        sym(LM.LEFT_EYE_INNER, LM.RIGHT_EYE_INNER, halfIpd - 14, 0, 0);
+        sym(160, 387, halfIpd + 6, -5.5 * blinkScaleY, 1);
+        sym(158, 385, halfIpd - 6, -5.5 * blinkScaleY, 1.5);
+        sym(153, 380, halfIpd - 6, 4.5 * blinkScaleY, 1.5);
+        sym(144, 373, halfIpd + 6, 4.5 * blinkScaleY, 1);
+
+        // Irises (468..477) — vertical diameter compresses when blinking
+        set(LM.LEFT_IRIS_CENTER, -halfIpd, 0, 1.5);
+        set(LM.LEFT_IRIS_LEFT, -halfIpd - ir, 0, 1.5);
+        set(LM.LEFT_IRIS_RIGHT, -halfIpd + ir, 0, 1.5);
+        set(LM.LEFT_IRIS_TOP, -halfIpd, -ir * blinkScaleY, 1.5);
+        set(LM.LEFT_IRIS_BOTTOM, -halfIpd, ir * blinkScaleY, 1.5);
+
+        set(LM.RIGHT_IRIS_CENTER, halfIpd, 0, 1.5);
+        set(LM.RIGHT_IRIS_LEFT, halfIpd - ir, 0, 1.5);
+        set(LM.RIGHT_IRIS_RIGHT, halfIpd + ir, 0, 1.5);
+        set(LM.RIGHT_IRIS_TOP, halfIpd, -ir * blinkScaleY, 1.5);
+        set(LM.RIGHT_IRIS_BOTTOM, halfIpd, ir * blinkScaleY, 1.5);
+
+        // Nose walls & alare
+        sym(LM.LEFT_BRIDGE_WALL, LM.RIGHT_BRIDGE_WALL, 9.5, 6, 4);
+        sym(122, 351, 10.5, 16, 5);
+        sym(188, 412, 12.0, 27, 4);
+        sym(114, 343, 19.0, 22, 0);
+        sym(126, 355, halfNose * 0.78, 38, 4);
+        sym(LM.LEFT_NOSTRIL_RIM, LM.RIGHT_NOSTRIL_RIM, halfNose * 0.96, 49, 4);
+        sym(LM.LEFT_ALARE, LM.RIGHT_ALARE, halfNose, 51, 2);
+        sym(98, 327, halfNose * 0.72, 55, 3);
+
+        // Cheeks & malar
+        sym(116, 345, halfFw * 0.78, 12, -14);
+        sym(50, 280, halfFw * 0.56, 26, -2);
+        sym(123, 352, halfFw * 0.80, 32, -16);
+        sym(LM.FACE_LEFT_CHEEK, LM.FACE_RIGHT_CHEEK, halfFw, 18, -28);
+        sym(205, 425, halfFw * 0.44, 44, 0);
+        sym(203, 423, halfNose + 7, 58, 2);
+        sym(206, 426, halfFw * 0.48, 60, -2);
+        sym(93, 323, halfFw * 0.96, 40, -28);
+        sym(132, 361, halfFw * 0.90, 58, -28);
+        sym(212, 432, halfFw * 0.54, 78, -8);
+
+        // Lips
+        sym(LM.MOUTH_LEFT, LM.MOUTH_RIGHT, 26, 73, 0);
+        sym(40, 270, 17, 68, 4);
+        sym(37, 267, 8, 65, 6.5);
+        sym(146, 375, 18, 78, 3);
+        sym(91, 321, 15, 79, 4);
+        sym(84, 314, 8, 81, 5.5);
+
+        // Lower face, jaw & chin
+        sym(202, 422, 24, 86, 0);
+        sym(170, 394, 28, 102, -6);
+        sym(148, 377, 14, 114, -4);
+        sym(176, 400, 26, 110, -8);
+        sym(149, 378, 36, 104, -12);
+        sym(150, 379, 44, 96, -16);
+        sym(136, 365, 52, 86, -20);
+        sym(LM.JAW_LEFT, LM.JAW_RIGHT, halfFw * 0.80, 74, -24);
+        sym(58, 288, halfFw * 0.86, 66, -26);
+
+        return pts;
+      }
+
+      function drawWireframe(lm, analysis) {
+        const W = canvas.width;
+        const H = canvas.height;
+        ctx.clearRect(0, 0, W, H);
+
+        // Subtle framing guide oval
+        ctx.save();
+        ctx.strokeStyle = analysis.isReadyForFrontCapture
+          ? "rgba(52, 211, 153, 0.32)"
+          : analysis.isReadyForSideCapture
+          ? "rgba(56, 189, 248, 0.35)"
+          : "rgba(251, 191, 36, 0.25)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 8]);
+        ctx.beginPath();
+        ctx.ellipse(W * 0.5, H * 0.49, W * 0.31, H * 0.39, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        const px = (i) => lm[i].x * W;
+        const py = (i) => lm[i].y * H;
+
+        // Holographic triangulation mesh
+        ctx.save();
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.22)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (const [a, b, c] of HOLO_MESH_TRIANGLES) {
+          ctx.moveTo(px(a), py(a));
+          ctx.lineTo(px(b), py(b));
+          ctx.lineTo(px(c), py(c));
+          ctx.closePath();
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // Face oval contour
+        ctx.save();
+        ctx.strokeStyle = "rgba(129, 140, 248, 0.72)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        FACE_OVAL_CONTOUR.forEach((idx, i) => {
+          if (i === 0) ctx.moveTo(px(idx), py(idx));
+          else ctx.lineTo(px(idx), py(idx));
+        });
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+
+        // Nose ridge
+        ctx.save();
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.9)";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        HOLO_NOSE_RIDGE.forEach((idx, i) => {
+          if (i === 0) ctx.moveTo(px(idx), py(idx));
+          else ctx.lineTo(px(idx), py(idx));
+        });
+        ctx.stroke();
+        ctx.restore();
+
+        // Eyes & Lips contours
+        const drawLoop = (indices, stroke) => {
+          ctx.save();
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          indices.forEach((idx, i) => {
+            if (i === 0) ctx.moveTo(px(idx), py(idx));
+            else ctx.lineTo(px(idx), py(idx));
+          });
+          ctx.closePath();
+          ctx.stroke();
+          ctx.restore();
+        };
+
+        drawLoop(HOLO_EYE_LEFT, "rgba(52, 211, 153, 0.85)");
+        drawLoop(HOLO_EYE_RIGHT, "rgba(52, 211, 153, 0.85)");
+        drawLoop(HOLO_LIPS_OUTER, "rgba(244, 114, 182, 0.75)");
+
+        // Irises
+        const drawIris = (centerIdx, leftIdx, rightIdx, topIdx, botIdx) => {
+          const cx = px(centerIdx);
+          const cy = py(centerIdx);
+          const rx = Math.hypot(px(rightIdx) - px(leftIdx), py(rightIdx) - py(leftIdx)) / 2;
+          const ry = Math.hypot(px(botIdx) - px(topIdx), py(botIdx) - py(topIdx)) / 2;
+          ctx.save();
+          ctx.strokeStyle = state.blink ? "#fbbf24" : "#34d399";
+          ctx.fillStyle = state.blink ? "rgba(251, 191, 36, 0.25)" : "rgba(52, 211, 153, 0.2)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, Math.max(2, rx), Math.max(1.5, ry), (state.roll * Math.PI) / 180, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        };
+
+        drawIris(
+          LM.LEFT_IRIS_CENTER,
+          LM.LEFT_IRIS_LEFT,
+          LM.LEFT_IRIS_RIGHT,
+          LM.LEFT_IRIS_TOP,
+          LM.LEFT_IRIS_BOTTOM
+        );
+        drawIris(
+          LM.RIGHT_IRIS_CENTER,
+          LM.RIGHT_IRIS_LEFT,
+          LM.RIGHT_IRIS_RIGHT,
+          LM.RIGHT_IRIS_TOP,
+          LM.RIGHT_IRIS_BOTTOM
+        );
+
+        // Key anthropometry anchor dots
+        const keyPoints = [
+          LM.NASION_BRIDGE,
+          LM.NOSE_TIP,
+          LM.SUBNASALE,
+          LM.LEFT_ALARE,
+          LM.RIGHT_ALARE,
+          LM.FACE_LEFT_CHEEK,
+          LM.FACE_RIGHT_CHEEK,
+          LM.MENTOLABIAL_DIP,
+          LM.CHIN_BOTTOM,
+          LM.FOREHEAD_TOP,
+        ];
+        ctx.save();
+        ctx.fillStyle = "#f8fafc";
+        for (const idx of keyPoints) {
+          ctx.beginPath();
+          ctx.arc(px(idx), py(idx), 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function render() {
+        const landmarks = buildSynthetic478Face(state);
+        const t0 = performance.now();
+        const analysis = analyzeFrame(landmarks, canvas.width, canvas.height);
+        const dtMs = performance.now() - t0;
+
+        if (!analysis) return;
+
+        drawWireframe(landmarks, analysis);
+
+        document.getElementById("perfBadge").textContent = `analyzeFrame(): ${dtMs.toFixed(3)} ms`;
+        document.getElementById("confBadge").textContent = `Conf: ${Math.round(analysis.measurements.confidenceScore * 100)}%`;
+        document.getElementById("scaleChip").textContent = `Scale: ${analysis.mmPerPx.toFixed(3)} mm/px`;
+
+        const { headPose, measurements } = analysis;
+        document.getElementById("out-yaw").textContent = `${headPose.yawDeg.toFixed(1)}°`;
+        document.getElementById("out-pitch").textContent = `${headPose.pitchDeg.toFixed(1)}°`;
+        document.getElementById("out-roll").textContent = `${headPose.rollDeg.toFixed(1)}°`;
+
+        const captureBadge = document.getElementById("captureBadge");
+        const guidancePill = document.getElementById("guidancePill");
+        const guidanceText = document.getElementById("guidanceText");
+
+        if (analysis.isReadyForFrontCapture) {
+          captureBadge.className = "badge ok";
+          captureBadge.textContent = "Front Capture Ready";
+          guidancePill.className = "guidance-pill ready";
+          guidanceText.textContent = analysis.guidanceMessage;
+        } else if (analysis.isReadyForSideCapture) {
+          const sideSample = extractSideProfileSample(analysis, analysis.mmPerPx);
+          captureBadge.className = "badge accent";
+          captureBadge.textContent = "Side Profile Ready";
+          guidancePill.className = "guidance-pill side";
+          guidanceText.textContent = `Side profile locked — bridge ${sideSample.nasalBridgeHeightMm.toFixed(1)} mm, proj ${sideSample.noseProjectionMm.toFixed(1)} mm`;
+        } else {
+          captureBadge.className = "badge warn";
+          captureBadge.textContent = "Adjust Pose";
+          guidancePill.className = "guidance-pill warn";
+          guidanceText.textContent = analysis.guidanceMessage;
+        }
+
+        const rows = [
+          ["Interpupillary Distance (IPD)", `${measurements.interpupillaryDistanceMm.toFixed(1)} mm`],
+          ["Face Width (Bizygomatic)", `${measurements.faceWidthMm.toFixed(1)} mm`],
+          ["Face Height", `${measurements.faceHeightMm.toFixed(1)} mm`],
+          ["Nose Width (Alare)", `${measurements.noseWidthMm.toFixed(1)} mm`],
+          ["Nasal Bridge Height", `${measurements.nasalBridgeHeightMm.toFixed(1)} mm`],
+          ["Nose Bridge Width", `${measurements.noseBridgeWidthMm.toFixed(1)} mm`],
+          ["Nose Projection", `${measurements.noseProjectionMm.toFixed(1)} mm`],
+          ["Bridge → Subnasale", `${measurements.noseBridgeToSubnasaleMm.toFixed(1)} mm`],
+          ["Bridge → Chin Dip", `${measurements.noseBridgeToChinDipMm.toFixed(1)} mm`],
+          ["Mouth Width", `${measurements.mouthWidthMm.toFixed(1)} mm`],
+          ["Iris Diameter (px)", `${analysis.irisDiameterPx.toFixed(1)} px`],
+        ];
+
+        document.getElementById("metricList").innerHTML = rows
+          .map(
+            ([name, val]) =>
+              `<div class="metric-row"><span class="name">${name}</span><span class="val">${val}</span></div>`
+          )
+          .join("");
+
+        document.getElementById("profileChips").innerHTML = [
+          `<span class="badge accent">Bridge: ${measurements.nasalBridgeProfile}</span>`,
+          `<span class="badge accent">Projection: ${measurements.noseProjectionProfile}</span>`,
+          `<span class="badge accent">Chin: ${measurements.chinProfile}</span>`,
+          state.blink ? `<span class="badge warn">Blink Guard Active</span>` : "",
+        ].join("");
+      }
+
+      syncInputsFromState();
+      render();
+    </script>
+  </body>
+</html>

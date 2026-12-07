@@ -1,6 +1,6 @@
 {
   "name": "@samcex/fitscan-engine",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "100% on-device, millimeter-accurate 3D facial anthropometry and WebGL AR try-on engine (TypeScript + MediaPipe 478 landmarks + WebGL).",
   "type": "module",
   "main": "./dist/index.js",
@@ -20,7 +20,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "bench": "node scripts/benchmark.mjs"
   },
   "keywords": [
     "3d-face-scanner",

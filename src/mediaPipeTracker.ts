@@ -1,5 +1,5 @@
 import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
-import { Point3D } from "./types";
+import { Point3D } from "./types.js";
 
 export interface TrackerOptions {
   /** Base URL serving MediaPipe WASM files (self-host for strict GDPR/revDSG compliance). */

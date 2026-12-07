@@ -10,8 +10,8 @@ import {
   NoseProjectionProfile,
   Point3D,
   SideProfileSample,
-} from "./types";
-import { LM } from "./landmarks";
+} from "./types.js";
+import { LM } from "./landmarks.js";
 
 /** Mean human horizontal visible iris diameter (HVID) in millimeters. */
 export const DEFAULT_IRIS_DIAMETER_MM = 11.7;
@@ -22,64 +22,213 @@ export const STANDARD_CARD_WIDTH_MM = 85.6;
 /** ISO/IEC 7810 ID-1 standard credit/ID card height in millimeters. */
 export const STANDARD_CARD_HEIGHT_MM = 53.98;
 
-const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
-const round1 = (v: number) => Math.round(v * 10) / 10;
+const clamp = (v: number, min: number, max: number) => {
+  if (!Number.isFinite(v)) return min;
+  return Math.max(min, Math.min(max, v));
+};
+const round1 = (v: number) => (Number.isFinite(v) ? Math.round(v * 10) / 10 : 0);
+
+function isFinitePoint(p: Point3D | undefined | null): p is Point3D {
+  return (
+    p != null &&
+    Number.isFinite(p.x) &&
+    Number.isFinite(p.y) &&
+    Number.isFinite(p.z)
+  );
+}
+
+const REQUIRED_LANDMARK_INDICES: readonly number[] = [
+  LM.NASION_BRIDGE,
+  LM.UPPER_BRIDGE,
+  LM.NOSE_TIP,
+  LM.SUBNASALE,
+  LM.LEFT_ALARE,
+  LM.RIGHT_ALARE,
+  LM.LEFT_NOSTRIL_RIM,
+  LM.RIGHT_NOSTRIL_RIM,
+  LM.LEFT_BRIDGE_WALL,
+  LM.RIGHT_BRIDGE_WALL,
+  LM.MOUTH_LEFT,
+  LM.MOUTH_RIGHT,
+  LM.MENTOLABIAL_DIP,
+  LM.CHIN_PROMINENCE,
+  LM.CHIN_BOTTOM,
+  LM.LEFT_EYE_OUTER,
+  LM.LEFT_EYE_INNER,
+  LM.RIGHT_EYE_INNER,
+  LM.RIGHT_EYE_OUTER,
+  LM.FOREHEAD_TOP,
+  LM.FACE_LEFT_CHEEK,
+  LM.FACE_RIGHT_CHEEK,
+  LM.TEMPLE_LEFT,
+  LM.TEMPLE_RIGHT,
+  LM.JAW_LEFT,
+  LM.JAW_RIGHT,
+];
+
+function hasValidRequiredLandmarks(lm: Point3D[]): boolean {
+  for (let i = 0; i < REQUIRED_LANDMARK_INDICES.length; i++) {
+    if (!isFinitePoint(lm[REQUIRED_LANDMARK_INDICES[i]])) return false;
+  }
+  return true;
+}
 
 export function dist2DPx(a: Point3D, b: Point3D, w: number, h: number): number {
-  return Math.hypot((a.x - b.x) * w, (a.y - b.y) * h);
+  if (!isFinitePoint(a) || !isFinitePoint(b) || !Number.isFinite(w) || !Number.isFinite(h)) {
+    return 0;
+  }
+  const d = Math.hypot((a.x - b.x) * w, (a.y - b.y) * h);
+  return Number.isFinite(d) ? d : 0;
 }
 
 export function dist3DPx(a: Point3D, b: Point3D, w: number, h: number): number {
+  if (!isFinitePoint(a) || !isFinitePoint(b) || !Number.isFinite(w) || !Number.isFinite(h)) {
+    return 0;
+  }
   const dx = (a.x - b.x) * w;
   const dy = (a.y - b.y) * h;
   const dz = (a.z - b.z) * w;
-  return Math.sqrt(dx * dx + dy * dy + dz * dz);
+  const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  return Number.isFinite(d) ? d : 0;
 }
 
 export function midpoint(a: Point3D, b: Point3D): Point3D {
+  if (!isFinitePoint(a) || !isFinitePoint(b)) {
+    return { x: 0, y: 0, z: 0 };
+  }
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 };
 }
 
 export function median(values: number[]): number {
-  if (values.length === 0) return 0;
-  const s = [...values].sort((a, b) => a - b);
+  const finite = values.filter((v) => Number.isFinite(v));
+  if (finite.length === 0) return 0;
+  const s = [...finite].sort((a, b) => a - b);
   const mid = Math.floor(s.length / 2);
   return s.length % 2 === 0 ? (s[mid - 1] + s[mid]) / 2 : s[mid];
 }
 
 export function classifyNasalBridge(bridgeHeightMm: number): NasalBridgeProfile {
-  if (bridgeHeightMm < 7.8) return "LOW";
-  if (bridgeHeightMm <= 12.2) return "MEDIUM";
+  const h = Number.isFinite(bridgeHeightMm) ? bridgeHeightMm : 10;
+  if (h < 7.8) return "LOW";
+  if (h <= 12.2) return "MEDIUM";
   return "HIGH";
 }
 
 export function classifyNoseProjection(projectionMm: number): NoseProjectionProfile {
-  if (projectionMm < 19.5) return "COMPACT";
-  if (projectionMm <= 26.5) return "STANDARD";
+  const p = Number.isFinite(projectionMm) ? projectionMm : 22;
+  if (p < 19.5) return "COMPACT";
+  if (p <= 26.5) return "STANDARD";
   return "PROMINENT";
 }
 
 export function classifyChinProfile(chinOffsetMm: number): ChinProfile {
-  if (chinOffsetMm < -9.5) return "RECESSED";
-  if (chinOffsetMm <= -1.5) return "BALANCED";
+  const c = Number.isFinite(chinOffsetMm) ? chinOffsetMm : -5;
+  if (c < -9.5) return "RECESSED";
+  if (c <= -1.5) return "BALANCED";
   return "PROMINENT";
 }
 
+/**
+ * Computes a 0–100 bilateral facial symmetry score comparing perpendicular distances
+ * of outer eyes, cheeks, nasal alae, and mouth corners to the nasion–chin facial midline.
+ */
+export function computeFacialSymmetryScore(lm: Point3D[], w: number, h: number): number {
+  if (!Array.isArray(lm) || !Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) {
+    return 0;
+  }
+  const midTop = lm[LM.NASION_BRIDGE];
+  const midBot = lm[LM.CHIN_BOTTOM];
+  if (!isFinitePoint(midTop) || !isFinitePoint(midBot)) return 0;
+
+  const topX = midTop.x * w;
+  const topY = midTop.y * h;
+  const axisX = (midBot.x - midTop.x) * w;
+  const axisY = (midBot.y - midTop.y) * h;
+  const axisLen = Math.hypot(axisX, axisY);
+  if (!Number.isFinite(axisLen) || axisLen < 1e-3) return 0;
+
+  const ux = axisX / axisLen;
+  const uy = axisY / axisLen;
+
+  const perpDist = (p: Point3D): number =>
+    Math.abs((p.x * w - topX) * uy - (p.y * h - topY) * ux);
+
+  const pairs: readonly [number, number][] = [
+    [LM.LEFT_EYE_OUTER, LM.RIGHT_EYE_OUTER],
+    [LM.FACE_LEFT_CHEEK, LM.FACE_RIGHT_CHEEK],
+    [LM.LEFT_ALARE, LM.RIGHT_ALARE],
+    [LM.MOUTH_LEFT, LM.MOUTH_RIGHT],
+  ];
+
+  let asymSum = 0;
+  let validPairs = 0;
+  for (const [lIdx, rIdx] of pairs) {
+    const lPt = lm[lIdx];
+    const rPt = lm[rIdx];
+    if (!isFinitePoint(lPt) || !isFinitePoint(rPt)) continue;
+    const dL = perpDist(lPt);
+    const dR = perpDist(rPt);
+    const denom = dL + dR;
+    if (denom > 1e-4) {
+      asymSum += Math.abs(dL - dR) / denom;
+      validPairs++;
+    }
+  }
+
+  if (validPairs === 0) return 0;
+  const avgAsym = asymSum / validPairs;
+  return round1(clamp((1 - avgAsym) * 100, 0, 100));
+}
+
 export function computeHeadPose(lm: Point3D[], w: number, h: number): HeadPose {
+  if (
+    !Array.isArray(lm) ||
+    !Number.isFinite(w) ||
+    !Number.isFinite(h) ||
+    w <= 0 ||
+    h <= 0
+  ) {
+    return {
+      yawDeg: 0,
+      pitchDeg: 0,
+      rollDeg: 0,
+      isFrontAligned: false,
+      isSideProfileAligned: false,
+    };
+  }
+
   const eyeA = lm[LM.LEFT_EYE_OUTER];
   const eyeB = lm[LM.RIGHT_EYE_OUTER];
+  const cheekA = lm[LM.FACE_LEFT_CHEEK];
+  const cheekB = lm[LM.FACE_RIGHT_CHEEK];
+  const noseTip = lm[LM.NOSE_TIP];
+  const nasion = lm[LM.NASION_BRIDGE];
+  const chin = lm[LM.CHIN_BOTTOM];
+
+  if (
+    !isFinitePoint(eyeA) ||
+    !isFinitePoint(eyeB) ||
+    !isFinitePoint(cheekA) ||
+    !isFinitePoint(cheekB) ||
+    !isFinitePoint(noseTip) ||
+    !isFinitePoint(nasion) ||
+    !isFinitePoint(chin)
+  ) {
+    return {
+      yawDeg: 0,
+      pitchDeg: 0,
+      rollDeg: 0,
+      isFrontAligned: false,
+      isSideProfileAligned: false,
+    };
+  }
+
   // Always order leftmost -> rightmost in screen space so mirrored front cameras never wrap atan2 to ±180°
   const eyeL = eyeA.x <= eyeB.x ? eyeA : eyeB;
   const eyeR = eyeA.x <= eyeB.x ? eyeB : eyeA;
 
-  const cheekA = lm[LM.FACE_LEFT_CHEEK];
-  const cheekB = lm[LM.FACE_RIGHT_CHEEK];
   const cheekL = cheekA.x <= cheekB.x ? cheekA : cheekB;
   const cheekR = cheekA.x <= cheekB.x ? cheekB : cheekA;
-
-  const noseTip = lm[LM.NOSE_TIP];
-  const nasion = lm[LM.NASION_BRIDGE];
-  const chin = lm[LM.CHIN_BOTTOM];
 
   const rollDeg = clamp(
     (Math.atan2((eyeR.y - eyeL.y) * h, Math.max((eyeR.x - eyeL.x) * w, 1)) * 180) / Math.PI,
@@ -113,21 +262,36 @@ export function computeHeadPose(lm: Point3D[], w: number, h: number): HeadPose {
  * rejects vertically compressed eyelid heights (<78% of horizontal HVID) so blinks never inflate mm/px.
  */
 export function computeIrisDiameterPx(lm: Point3D[], w: number, h: number): number {
-  if (lm.length < LM.TOTAL_WITH_IRIS) return 0;
+  if (
+    !Array.isArray(lm) ||
+    lm.length < LM.TOTAL_WITH_IRIS ||
+    !Number.isFinite(w) ||
+    !Number.isFinite(h) ||
+    w <= 0 ||
+    h <= 0
+  ) {
+    return 0;
+  }
   const leftH = dist2DPx(lm[LM.LEFT_IRIS_RIGHT], lm[LM.LEFT_IRIS_LEFT], w, h);
   const leftV = dist2DPx(lm[LM.LEFT_IRIS_TOP], lm[LM.LEFT_IRIS_BOTTOM], w, h);
   const rightH = dist2DPx(lm[LM.RIGHT_IRIS_RIGHT], lm[LM.RIGHT_IRIS_LEFT], w, h);
   const rightV = dist2DPx(lm[LM.RIGHT_IRIS_TOP], lm[LM.RIGHT_IRIS_BOTTOM], w, h);
-  const horiz = [leftH, rightH].filter((v) => v > 2);
+  const horiz = [leftH, rightH].filter((v) => Number.isFinite(v) && v > 2);
   const maxH = horiz.length ? Math.max(...horiz) : 0;
-  const vert = [leftV, rightV].filter((v) => v > 2 && (maxH === 0 || v >= maxH * 0.78));
+  const vert = [leftV, rightV].filter(
+    (v) => Number.isFinite(v) && v > 2 && (maxH === 0 || v >= maxH * 0.78)
+  );
   const candidates = [...horiz, ...vert];
   return candidates.length ? median(candidates) : 0;
 }
 
 export function computeIpdPx(lm: Point3D[], w: number, h: number, hasIris: boolean): number {
-  if (hasIris) {
-    return dist2DPx(lm[LM.LEFT_IRIS_CENTER], lm[LM.RIGHT_IRIS_CENTER], w, h);
+  if (!Array.isArray(lm) || !Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) {
+    return 0;
+  }
+  if (hasIris && lm.length >= LM.TOTAL_WITH_IRIS) {
+    const irisIpd = dist2DPx(lm[LM.LEFT_IRIS_CENTER], lm[LM.RIGHT_IRIS_CENTER], w, h);
+    if (irisIpd > 0) return irisIpd;
   }
   const leftEyeMid = midpoint(lm[LM.LEFT_EYE_OUTER], lm[LM.LEFT_EYE_INNER]);
   const rightEyeMid = midpoint(lm[LM.RIGHT_EYE_INNER], lm[LM.RIGHT_EYE_OUTER]);
@@ -139,10 +303,16 @@ export function computeScaleMmPerPx(
   ipdPx: number,
   anchor: CalibrationAnchor
 ): [number, number] {
-  const targetIrisMm = anchor.personalIrisDiameterMm;
-  const targetIpdMm = anchor.personalIpdMm ?? DEFAULT_IPD_MM;
-  const irisValid = irisPx >= 5;
-  const ipdValid = ipdPx >= 25;
+  const targetIrisMm =
+    Number.isFinite(anchor.personalIrisDiameterMm) && anchor.personalIrisDiameterMm > 0
+      ? anchor.personalIrisDiameterMm
+      : DEFAULT_IRIS_DIAMETER_MM;
+  const targetIpdMm =
+    anchor.personalIpdMm != null && Number.isFinite(anchor.personalIpdMm) && anchor.personalIpdMm > 0
+      ? anchor.personalIpdMm
+      : DEFAULT_IPD_MM;
+  const irisValid = Number.isFinite(irisPx) && irisPx >= 5;
+  const ipdValid = Number.isFinite(ipdPx) && ipdPx >= 25;
 
   if (irisValid && ipdValid) {
     const ratio = ipdPx / irisPx;
@@ -172,6 +342,7 @@ function extractFrontalMeasurements(
   baseConfidence: number,
   hasIris: boolean
 ): FaceMeasurements {
+  const safeMmPerPx = Number.isFinite(mmPerPx) && mmPerPx > 0 ? mmPerPx : 0.25;
   const yawRad = (Math.min(Math.abs(headPose.yawDeg), 28) * Math.PI) / 180;
   const pitchRad = (Math.min(Math.abs(headPose.pitchDeg), 28) * Math.PI) / 180;
   const horizCorr = clamp(1 / Math.cos(yawRad), 1.0, 1.14);
@@ -195,26 +366,48 @@ function extractFrontalMeasurements(
   const forehead = lm[LM.FOREHEAD_TOP];
   const leftCheek = lm[LM.FACE_LEFT_CHEEK];
   const rightCheek = lm[LM.FACE_RIGHT_CHEEK];
-  const eyeInnerMid = midpoint(lm[LM.LEFT_EYE_INNER], lm[LM.RIGHT_EYE_INNER]);
+  const leftEyeInner = lm[LM.LEFT_EYE_INNER];
+  const rightEyeInner = lm[LM.RIGHT_EYE_INNER];
+  const jawLeft = lm[LM.JAW_LEFT];
+  const jawRight = lm[LM.JAW_RIGHT];
+  const templeLeft = lm[LM.TEMPLE_LEFT];
+  const templeRight = lm[LM.TEMPLE_RIGHT];
+  const eyeInnerMid = midpoint(leftEyeInner, rightEyeInner);
   const alareMid = midpoint(leftAlare, rightAlare);
 
   const alareSpanPx = Math.max(
     dist2DPx(leftAlare, rightAlare, w, h),
     dist2DPx(leftRim, rightRim, w, h)
   );
-  const noseWidthMm = clamp(alareSpanPx * mmPerPx * horizCorr, 22, 62);
-  const bridgeToChinDipMm = clamp(dist2DPx(nasion, chinDip, w, h) * mmPerPx * vertCorr, 65, 125);
-  const bridgeToSubnasaleMm = clamp(dist2DPx(nasion, subnasale, w, h) * mmPerPx * vertCorr, 36, 74);
-  const noseUnderLengthMm = clamp(dist3DPx(subnasale, noseTip, w, h) * mmPerPx, 13, 30);
-  const noseProjectionMm = clamp(dist3DPx(alareMid, noseTip, w, h) * mmPerPx, 14, 36);
-  const nasalBridgeHeightMm = clamp(Math.abs(upperBridge.z - eyeInnerMid.z) * w * mmPerPx, 4.5, 19);
-  const noseBridgeWidthMm = clamp(dist2DPx(leftBridge, rightBridge, w, h) * mmPerPx * horizCorr, 12, 34);
-  const mouthWidthMm = clamp(dist2DPx(mouthLeft, mouthRight, w, h) * mmPerPx * horizCorr, 36, 74);
-  const subnasaleToChinDipMm = clamp(dist2DPx(subnasale, chinDip, w, h) * mmPerPx * vertCorr, 26, 60);
-  const faceWidthMm = clamp(dist2DPx(leftCheek, rightCheek, w, h) * mmPerPx * horizCorr, 110, 175);
-  const faceHeightMm = clamp(dist2DPx(forehead, chinBottom, w, h) * mmPerPx * vertCorr, 145, 235);
-  const ipdMm = clamp(computeIpdPx(lm, w, h, hasIris) * mmPerPx * horizCorr, 48, 78);
-  const chinZDeltaMm = (subnasale.z - chinProm.z) * w * mmPerPx;
+  const noseWidthMm = clamp(alareSpanPx * safeMmPerPx * horizCorr, 22, 62);
+  const bridgeToChinDipMm = clamp(dist2DPx(nasion, chinDip, w, h) * safeMmPerPx * vertCorr, 65, 125);
+  const bridgeToSubnasaleMm = clamp(dist2DPx(nasion, subnasale, w, h) * safeMmPerPx * vertCorr, 36, 74);
+  const noseUnderLengthMm = clamp(dist3DPx(subnasale, noseTip, w, h) * safeMmPerPx, 13, 30);
+  const noseProjectionMm = clamp(dist3DPx(alareMid, noseTip, w, h) * safeMmPerPx, 14, 36);
+  const nasalBridgeHeightMm = clamp(Math.abs(upperBridge.z - eyeInnerMid.z) * w * safeMmPerPx, 4.5, 19);
+  const noseBridgeWidthMm = clamp(dist2DPx(leftBridge, rightBridge, w, h) * safeMmPerPx * horizCorr, 12, 34);
+  const mouthWidthMm = clamp(dist2DPx(mouthLeft, mouthRight, w, h) * safeMmPerPx * horizCorr, 36, 74);
+  const subnasaleToChinDipMm = clamp(dist2DPx(subnasale, chinDip, w, h) * safeMmPerPx * vertCorr, 26, 60);
+  const faceWidthMm = clamp(dist2DPx(leftCheek, rightCheek, w, h) * safeMmPerPx * horizCorr, 110, 175);
+  const faceHeightMm = clamp(dist2DPx(forehead, chinBottom, w, h) * safeMmPerPx * vertCorr, 145, 235);
+  const ipdMm = clamp(computeIpdPx(lm, w, h, hasIris) * safeMmPerPx * horizCorr, 48, 78);
+  const intercanthalWidthMm = clamp(
+    dist2DPx(leftEyeInner, rightEyeInner, w, h) * safeMmPerPx * horizCorr,
+    22,
+    46
+  );
+  const jawWidthMm = clamp(
+    dist2DPx(jawLeft, jawRight, w, h) * safeMmPerPx * horizCorr,
+    80,
+    145
+  );
+  const templeWidthMm = clamp(
+    dist2DPx(templeLeft, templeRight, w, h) * safeMmPerPx * horizCorr,
+    105,
+    175
+  );
+  const facialSymmetryScore = computeFacialSymmetryScore(lm, w, h);
+  const chinZDeltaMm = (subnasale.z - chinProm.z) * w * safeMmPerPx;
 
   return {
     noseWidthMm: round1(noseWidthMm),
@@ -229,12 +422,16 @@ function extractFrontalMeasurements(
     faceWidthMm: round1(faceWidthMm),
     faceHeightMm: round1(faceHeightMm),
     interpupillaryDistanceMm: round1(ipdMm),
+    intercanthalWidthMm: round1(intercanthalWidthMm),
+    jawWidthMm: round1(jawWidthMm),
+    templeWidthMm: round1(templeWidthMm),
+    facialSymmetryScore: round1(facialSymmetryScore),
     nasalBridgeProfile: classifyNasalBridge(nasalBridgeHeightMm),
     noseProjectionProfile: classifyNoseProjection(noseProjectionMm),
     chinProfile: classifyChinProfile(chinZDeltaMm),
     hasSideProfileScan: false,
     calibrationMethod,
-    confidenceScore: baseConfidence,
+    confidenceScore: clamp(baseConfidence, 0, 1),
     samplesAveraged: 1,
     timestampMs: Date.now(),
   };
@@ -262,7 +459,17 @@ export function analyzeFrame(
   viewportWidth?: number,
   viewportHeight?: number
 ): LiveFaceAnalysis | null {
-  if (landmarks.length < LM.STANDARD_COUNT || frameWidth <= 0 || frameHeight <= 0) return null;
+  if (
+    !Array.isArray(landmarks) ||
+    landmarks.length < LM.STANDARD_COUNT ||
+    !Number.isFinite(frameWidth) ||
+    !Number.isFinite(frameHeight) ||
+    frameWidth <= 0 ||
+    frameHeight <= 0 ||
+    !hasValidRequiredLandmarks(landmarks)
+  ) {
+    return null;
+  }
 
   const hasIris = landmarks.length >= LM.TOTAL_WITH_IRIS;
   const headPose = computeHeadPose(landmarks, frameWidth, frameHeight);
@@ -288,7 +495,14 @@ export function analyzeFrame(
   let faceWidthRatio = Math.abs(rightCheek.x - leftCheek.x);
   let visibleNoseX = noseTip.x;
   let visibleNoseY = noseTip.y;
-  if (viewportWidth && viewportHeight && viewportWidth > 0 && viewportHeight > 0) {
+  if (
+    viewportWidth != null &&
+    viewportHeight != null &&
+    Number.isFinite(viewportWidth) &&
+    Number.isFinite(viewportHeight) &&
+    viewportWidth > 0 &&
+    viewportHeight > 0
+  ) {
     const coverScale = Math.max(viewportWidth / frameWidth, viewportHeight / frameHeight);
     const ox = (viewportWidth - frameWidth * coverScale) / 2;
     const oy = (viewportHeight - frameHeight * coverScale) / 2;
@@ -328,15 +542,17 @@ export function calibrateWithCard(
   cardWidthPx: number,
   frameAnalysis: LiveFaceAnalysis
 ): { anchor: CalibrationAnchor; measurements: FaceMeasurements } {
-  const safeCardPx = Math.max(cardWidthPx, 30);
+  const safeCardPx = Number.isFinite(cardWidthPx) ? Math.max(cardWidthPx, 30) : 30;
   const mmPerPx = STANDARD_CARD_WIDTH_MM / safeCardPx;
 
   const derivedIrisMm =
-    frameAnalysis.irisDiameterPx > 4
+    Number.isFinite(frameAnalysis.irisDiameterPx) && frameAnalysis.irisDiameterPx > 4
       ? clamp(frameAnalysis.irisDiameterPx * mmPerPx, 10.2, 13.4)
       : DEFAULT_IRIS_DIAMETER_MM;
   const derivedIpdMm =
-    frameAnalysis.ipdPx > 20 ? clamp(frameAnalysis.ipdPx * mmPerPx, 51, 76) : null;
+    Number.isFinite(frameAnalysis.ipdPx) && frameAnalysis.ipdPx > 20
+      ? clamp(frameAnalysis.ipdPx * mmPerPx, 51, 76)
+      : null;
 
   const anchor: CalibrationAnchor = {
     method: "CARD_CALIBRATED",
@@ -372,7 +588,8 @@ export function extractSideProfileSample(
   const w = analysis.frameWidth;
   const h = analysis.frameHeight;
 
-  let nearEyeMmPerPx = analysis.mmPerPx;
+  let nearEyeMmPerPx =
+    Number.isFinite(analysis.mmPerPx) && analysis.mmPerPx > 0 ? analysis.mmPerPx : 0.25;
   if (lm.length >= LM.TOTAL_WITH_IRIS) {
     const leftD = Math.max(
       dist2DPx(lm[LM.LEFT_IRIS_RIGHT], lm[LM.LEFT_IRIS_LEFT], w, h),
@@ -383,20 +600,24 @@ export function extractSideProfileSample(
       dist2DPx(lm[LM.RIGHT_IRIS_TOP], lm[LM.RIGHT_IRIS_BOTTOM], w, h)
     );
     const nearIrisPx = Math.max(leftD, rightD);
-    if (nearIrisPx >= 5) {
+    if (Number.isFinite(nearIrisPx) && nearIrisPx >= 5) {
       nearEyeMmPerPx = DEFAULT_IRIS_DIAMETER_MM / nearIrisPx;
     }
   }
-  const mmPerPx =
-    lockedFrontalMmPerPx && lockedFrontalMmPerPx > 0
-      ? clamp(
-          lockedFrontalMmPerPx * 0.7 + nearEyeMmPerPx * 0.3,
-          lockedFrontalMmPerPx * 0.8,
-          lockedFrontalMmPerPx * 1.2
-        )
-      : nearEyeMmPerPx;
+  const hasLockedScale =
+    lockedFrontalMmPerPx != null &&
+    Number.isFinite(lockedFrontalMmPerPx) &&
+    lockedFrontalMmPerPx > 0;
+  const mmPerPx = hasLockedScale
+    ? clamp(
+        lockedFrontalMmPerPx * 0.7 + nearEyeMmPerPx * 0.3,
+        lockedFrontalMmPerPx * 0.8,
+        lockedFrontalMmPerPx * 1.2
+      )
+    : nearEyeMmPerPx;
 
-  const yawRad = (Math.abs(analysis.headPose.yawDeg) * Math.PI) / 180;
+  const yawMag = Number.isFinite(analysis.headPose.yawDeg) ? Math.abs(analysis.headPose.yawDeg) : 45;
+  const yawRad = (yawMag * Math.PI) / 180;
   const sinYaw = clamp(Math.sin(yawRad), 0.55, 0.96);
 
   const noseTip = lm[LM.NOSE_TIP];
@@ -422,7 +643,7 @@ export function extractSideProfileSample(
     noseProjectionMm: clamp(tipFromAlareXMm * 0.6 + proj3DMm * 0.4, 14, 36),
     noseUnderLengthMm: clamp(tipFromSubnasaleXMm * 0.55 + underLen3DMm * 0.45, 13, 30),
     chinOffsetMm: clamp(chinDeltaMm, -22, 14),
-    yawMagnitudeDeg: Math.abs(analysis.headPose.yawDeg),
+    yawMagnitudeDeg: yawMag,
   };
 }
 
@@ -475,6 +696,10 @@ export function aggregateFrontalSamples(samples: FaceMeasurements[]): FaceMeasur
     faceWidthMm: round1(median(samples.map((s) => s.faceWidthMm))),
     faceHeightMm: round1(median(samples.map((s) => s.faceHeightMm))),
     interpupillaryDistanceMm: round1(median(samples.map((s) => s.interpupillaryDistanceMm))),
+    intercanthalWidthMm: round1(median(samples.map((s) => s.intercanthalWidthMm))),
+    jawWidthMm: round1(median(samples.map((s) => s.jawWidthMm))),
+    templeWidthMm: round1(median(samples.map((s) => s.templeWidthMm))),
+    facialSymmetryScore: round1(median(samples.map((s) => s.facialSymmetryScore))),
     nasalBridgeProfile: classifyNasalBridge(bridgeH),
     noseProjectionProfile: classifyNoseProjection(proj),
     samplesAveraged: samples.length,
