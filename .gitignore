@@ -1,5 +1,10 @@
 node_modules/
 dist/
+demo-site/node_modules/
+demo-site/dist/
+demo-site/.netlify/
+demo-site/public/wasm/
+demo-site/public/models/
 *.tsbuildinfo
 .DS_Store
 *.log

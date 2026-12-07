@@ -7,7 +7,9 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6.svg)](https://www.typescriptlang.org/)
 [![Zero Cloud Uploads](https://img.shields.io/badge/Privacy-100%25%20On--Device%20(GDPR%20%2F%20Swiss%20revDSG)-10b981.svg)](#privacy--compliance)
 
-> **Live Production Showcase:** Powers [**maskfit.ch**](https://maskfit.ch) — a live 3D facial sizing & photorealistic AR try-on web app built by **Samir Xhaferi (`samcex`)**.
+> **Live Interactive Demo:** [**fitscan-engine-demo.netlify.app**](https://fitscan-engine-demo.netlify.app) *(Live Webcam 3D Scan + 3D Sandbox — zero uploads)*
+>
+> **Live Production App:** Powers [**maskfit.ch**](https://maskfit.ch) — built by **Samir Xhaferi (`samcex`)**.
 
 ---
 
