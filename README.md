@@ -135,3 +135,7 @@ This project is dual-licensed by **Samir Xhaferi (`samcex`)**:
 
 - **Open Source:** [GNU AGPL v3.0](./LICENSE) — free for open-source projects and evaluation.
 - **Commercial License:** Required for proprietary/closed-source web stores, SaaS products, and mobile apps — see [COMMERCIAL_LICENSE.md](./COMMERCIAL_LICENSE.md) or contact **samirche22@gmail.com**.
+
+## Third-Party Notices
+
+- Uses [`@mediapipe/tasks-vision`](https://github.com/google-ai-edge/mediapipe) (Google MediaPipe Face Landmarker, licensed under **Apache-2.0**) as a peer dependency for raw 478-point landmark inference. All millimeter calibration, blink-guarded iris scaling, ID-1 card calibration, side-profile depth fusion, and WebGL 3D overlay rendering are original to FitScan Engine.

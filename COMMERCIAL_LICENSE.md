@@ -17,3 +17,7 @@
 - **Author / Licensor:** Samir Xhaferi (`samcex`), Switzerland
 - **Email:** samirche22@gmail.com
 - **Live Production Demo:** [https://maskfit.ch](https://maskfit.ch)
+
+## Third-Party Dependency Notice
+
+FitScan Engine uses `@mediapipe/tasks-vision` (Google MediaPipe, **Apache License 2.0**) as an external peer dependency for raw facial landmark detection. Commercial licensees remain responsible for retaining MediaPipe's Apache-2.0 copyright notice when bundling MediaPipe WASM/model files.
