@@ -497,7 +497,8 @@ async function runWebcamLoop() {
     const lm = tracker.detectVideoLandmarks(landmarker, video, now, true);
     const { w, h } = resizeCanvases();
     if (lm) {
-      const analysis = analyzeFrame(lm, video.videoWidth, video.videoHeight, undefined, w, h);
+      // Omit viewport crop args because live video uses object-fit: contain (un-cropped full sensor frame)
+      const analysis = analyzeFrame(lm, video.videoWidth, video.videoHeight);
       if (analysis) {
         frameCounter++;
         if (frameCounter % 12 === 0 && sampleCtx && video.videoWidth > 0) {
@@ -514,10 +515,38 @@ async function runWebcamLoop() {
         const snap = session.getSnapshot();
         if (snap.stage === "FRONT_CAPTURE" || snap.stage === "SIDE_PROFILE_CAPTURE") {
           const updated = session.pushFrame(analysis);
-          sessionStatus.textContent =
-            updated.stage === "COMPLETE"
-              ? "Scan Complete! (Fused Front + Side)"
-              : `${updated.stage.replace(/_/g, " ")} · F:${Math.round(updated.frontProgress * 100)}% S:${Math.round(updated.sideProgress * 100)}%`;
+          if (updated.stage === "COMPLETE" && updated.finalMeasurements) {
+            const finalAnalysis: LiveFaceAnalysis = {
+              ...analysis,
+              measurements: updated.finalMeasurements,
+            };
+            const finalEars = estimateEarGeometry(
+              finalAnalysis,
+              latestSurface
+                ? { left: latestSurface.hair.leftEarHairOcclusion, right: latestSurface.hair.rightEarHairOcclusion }
+                : undefined
+            );
+            sessionStatus.textContent = "✓ Scan Complete";
+            btnStartSession.textContent = "Guided 3D Scan";
+            // Exit live camera & display the captured fused 3D results on the main dashboard
+            stopWebcam(true);
+            updateUI(finalAnalysis, finalEars);
+            hudStatus.textContent = "✓ Live 3D Scan Captured";
+            hudGuidance.textContent = "Live Front + Side 3D scan complete — all millimeter sizing cards updated!";
+            return;
+          } else if (updated.stage === "FRONT_CAPTURE") {
+            const pct = Math.round(updated.frontProgress * 100);
+            sessionStatus.textContent = `Front ${pct}%`;
+            hudGuidance.textContent = analysis.isReadyForFrontCapture
+              ? `Auto-capturing Front (${pct}%) — hold still...`
+              : analysis.guidanceMessage;
+          } else if (updated.stage === "SIDE_PROFILE_CAPTURE") {
+            const pct = Math.round(updated.sideProgress * 100);
+            sessionStatus.textContent = `Side ${pct}%`;
+            hudGuidance.textContent = analysis.isReadyForSideCapture
+              ? `Auto-capturing Side Profile (${pct}%) — hold...`
+              : "Front captured! Now turn your head ~40° sideways";
+          }
         }
 
         renderFrame(analysis, w, h);
@@ -559,14 +588,16 @@ async function startWebcam() {
   }
 }
 
-function stopWebcam() {
+function stopWebcam(preserveResults = false) {
   cancelAnimationFrame(rafId);
   stream?.getTracks().forEach((t) => t.stop());
   stream = null;
   video.srcObject = null;
   video.classList.remove("active");
-  latestSurface = null;
-  studioSurfaceDone = false;
+  if (!preserveResults) {
+    latestSurface = null;
+    studioSurfaceDone = false;
+  }
   mode = "sandbox";
   document.body.classList.remove("live-scan-mode");
   btnModeSandbox.classList.add("active");
@@ -574,16 +605,27 @@ function stopWebcam() {
   sandboxControls.classList.remove("hidden");
   webcamControls.classList.add("hidden");
   glRenderer.resetSmoothing();
-  rafId = requestAnimationFrame(runStudioLoop);
+  if (!preserveResults) {
+    rafId = requestAnimationFrame(runStudioLoop);
+  }
 }
 
-btnModeSandbox.addEventListener("click", stopWebcam);
+btnModeSandbox.addEventListener("click", () => stopWebcam(false));
 btnModeWebcam.addEventListener("click", () => void startWebcam());
-btnStopWebcam.addEventListener("click", stopWebcam);
+btnStopWebcam.addEventListener("click", () => stopWebcam(false));
 btnStartSession.addEventListener("click", () => {
+  const cur = session.getSnapshot();
+  if (cur.stage === "FRONT_CAPTURE" || cur.stage === "SIDE_PROFILE_CAPTURE") {
+    // Allow skipping side profile if front is already captured
+    if (cur.stage === "SIDE_PROFILE_CAPTURE") {
+      session.skipSideProfile();
+      return;
+    }
+  }
   session.reset();
   session.start();
-  sessionStatus.textContent = "Front Capture: Hold still...";
+  btnStartSession.textContent = "Scanning...";
+  sessionStatus.textContent = "Front 0%";
 });
 
 document.querySelectorAll<HTMLButtonElement>(".ov-btn").forEach((btn) => {
